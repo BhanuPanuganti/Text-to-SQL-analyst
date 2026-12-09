@@ -15,7 +15,6 @@ from querywise.agent.state import TURN_RESET, AgentDeps, AgentState, Attempt, LL
 from querywise.analysis.charts import choose_chart, render_chart
 from querywise.analysis.insights import compute_insights
 from querywise.analysis.number_check import check_numbers
-from querywise.db.connection import connect_readonly
 from querywise.db.executor import QueryError, execute_query
 from querywise.llm.client import LLMError, LLMResponse
 from querywise.semantic.followup import looks_like_followup
@@ -43,6 +42,7 @@ def _llm_call(step: str, resp: LLMResponse) -> LLMCall:
         output_tokens=resp.output_tokens,
         latency_ms=resp.latency_ms,
         fallback_errors=list(resp.fallback_errors),
+        cost_usd=resp.cost_usd,
     )
 
 
@@ -91,6 +91,8 @@ def resolve_followup_node(state: AgentState, deps: AgentDeps) -> dict:
 
 
 def link_schema_node(state: AgentState, deps: AgentDeps) -> dict:
+    if not deps.use_glossary:  # ablation baseline: the whole schema, no definitions
+        return {"linked_tables": list(deps.schema.table_names), "glossary_terms": []}
     linked = link_schema(state["question"], deps.schema, deps.glossary)
     return {
         "linked_tables": list(linked.tables),
@@ -105,6 +107,8 @@ def clarify_node(state: AgentState, deps: AgentDeps) -> dict:
     the payload. Resuming with ``Command(resume=answer)`` re-runs this node from the top,
     and this time ``interrupt()`` returns the answer.
     """
+    if not deps.use_glossary:
+        return {"clarified": False}
     ambiguity = deps.glossary.find_ambiguity(
         state["question"], skip=state.get("resolved_ambiguities", [])
     )
@@ -119,7 +123,33 @@ def clarify_node(state: AgentState, deps: AgentDeps) -> dict:
     }
 
 
+def retrieve_examples_node(state: AgentState, deps: AgentDeps) -> dict:
+    """Most similar verified dev-set questions, shown to the SQL writer as examples."""
+    if deps.examples is None:
+        return {"examples": []}
+    hits = deps.examples.search(state["question"], k=deps.k_examples)
+    return {
+        "examples": [
+            {"id": h.example.id, "question": h.example.question, "sql": h.example.sql,
+             "score": round(h.score, 3)}
+            for h in hits
+        ]
+    }  # fmt: skip
+
+
 # ---------------------------------------------------------------------------- SQL drafts
+
+
+def _examples_block(state: AgentState) -> str:
+    examples = state.get("examples") or []
+    if not examples:
+        return ""
+    body = "\n\n".join(f"Q: {e['question']}\n```sql\n{e['sql']}\n```" for e in examples)
+    return (
+        "\n## Similar questions with verified SQL\n"
+        "Reuse their patterns where they fit; the question below may differ.\n\n"
+        f"{body}\n"
+    )
 
 
 def _definitions(state: AgentState, deps: AgentDeps) -> str:
@@ -140,6 +170,7 @@ def build_generate_prompt(state: AgentState, deps: AgentDeps) -> tuple[str, str]
         schema=deps.schema.render(_schema_tables(state, deps)),
         definitions=_definitions(state, deps),
         reference_date=deps.glossary.reference_date.isoformat(),
+        examples=_examples_block(state),
         question=state["question"],
     )
     return load_prompt("generate_sql_system"), user
@@ -156,6 +187,7 @@ def build_repair_prompt(state: AgentState, deps: AgentDeps) -> tuple[str, str]:
         schema=deps.schema.render(_schema_tables(state, deps)),
         definitions=_definitions(state, deps),
         reference_date=deps.glossary.reference_date.isoformat(),
+        examples=_examples_block(state),
         question=state["question"],
         attempts=attempts,
     )
@@ -203,7 +235,7 @@ def guard_node(state: AgentState, deps: AgentDeps) -> dict:
 def execute_node(state: AgentState, deps: AgentDeps) -> dict:
     # A fresh read-only connection per query: cheap for SQLite, and safe if nodes run
     # on different threads (sqlite3 connections must stay on the thread that made them).
-    conn = connect_readonly(deps.db_path)
+    conn = deps.connect(deps.db_path)
     try:
         result = execute_query(
             conn, state["sql"], timeout_s=deps.query_timeout_s, max_rows=deps.max_rows
@@ -236,7 +268,9 @@ def check_result_node(state: AgentState, deps: AgentDeps) -> dict:
     """Empty-looking result: genuine (all filter values exist) or a bad filter (repair)?"""
     if state.get("status") == "error" or not looks_empty(state.get("rows", [])):
         return {}
-    conn = connect_readonly(deps.db_path)
+    if not deps.check_empty:  # ablation: accept empty results unchecked
+        return {}
+    conn = deps.connect(deps.db_path)
     try:
         findings = check_empty_result(conn, state["sql"], deps.schema.to_sqlglot())
     finally:

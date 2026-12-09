@@ -19,3 +19,6 @@ dist/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Eval run outputs (may contain provider error text with account ids; CI uploads them as artifacts)
+eval/reports/

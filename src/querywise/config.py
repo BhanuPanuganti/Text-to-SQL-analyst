@@ -31,6 +31,14 @@ class Settings:
     llm_providers: tuple[str, ...] = ("groq", "gemini")
     # Per-call limit; a slow or rate-limited provider then fails over instead of hanging.
     llm_timeout_s: float = 30.0
+    # Rounds of waiting when every provider is rate-limited or overloaded (llm/client.py).
+    llm_rate_limit_retries: int = 3
+    # Langfuse tracing: on when both keys are set (see observability.py).
+    langfuse_public_key: str | None = field(default=None, repr=False)
+    langfuse_secret_key: str | None = field(default=None, repr=False)
+    langfuse_base_url: str | None = None
+    # Few-shot examples (reviewed dev items); QW_EXAMPLES=off disables retrieval.
+    examples_path: Path | None = None
 
 
 def _path_from_env(name: str, default: Path) -> Path:
@@ -60,4 +68,16 @@ def get_settings() -> Settings:
         groq_model=os.getenv("QW_GROQ_MODEL", DEFAULT_GROQ_MODEL),
         llm_providers=tuple(p.strip().lower() for p in providers.split(",") if p.strip()),
         llm_timeout_s=float(os.getenv("QW_LLM_TIMEOUT_S", "30")),
+        llm_rate_limit_retries=int(os.getenv("QW_LLM_RATE_RETRIES", "3")),
+        examples_path=(
+            None
+            if os.getenv("QW_EXAMPLES", "").lower() == "off"
+            else _path_from_env(
+                "QW_EXAMPLES",
+                PROJECT_ROOT / "src" / "querywise" / "retrieval" / "examples.jsonl",
+            )
+        ),
+        langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY") or None,
+        langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY") or None,
+        langfuse_base_url=os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST") or None,
     )

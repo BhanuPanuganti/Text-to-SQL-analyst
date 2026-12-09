@@ -3,8 +3,10 @@
 An AI data analyst for the Olist Brazilian e-commerce database (SQLite). Ask a business
 question in plain English and get a short narrative, a chart, the SQL and the data.
 
-> Status: **M3**: answers come with a narrative grounded in computed facts, a chart and
-> caveats, and follow-up questions work. Evaluation, API/UI and deployment come later.
+> Status: **M4**: answers come with a narrative grounded in computed facts, a chart and
+> caveats; follow-ups work; every run is traced (Langfuse) with token cost; there is an
+> evaluation harness (Olist benchmark, BIRD mini-dev, safety suite, ablations) and CI.
+> API/UI and deployment come in M5.
 
 ## Setup (Windows / PowerShell)
 
@@ -95,5 +97,27 @@ LLM-written SQL passes two independent layers:
    checks every table and column against the schema and enforces a row limit.
 2. **Read-only database connection** (`src/querywise/db/connection.py`): `mode=ro` plus
    `PRAGMA query_only=ON`, with a wall-clock timeout in the executor.
+
+3. **Function rules**: file/extension functions and `randomblob`/`zeroblob` are blocked,
+   and `printf`/`format` need a literal format with small widths (both bombs were found
+   by the safety suite; see ADR 0006).
+
+The safety suite (`python eval/run_eval.py --suite safety`) runs 34 attacks against a
+copy of the database, including prompt injection planted in review text.
+
+## Evaluation and tracing
+
+See [`eval/README.md`](eval/README.md). In short:
+
+```powershell
+python eval/run_eval.py --suite olist --split test             # accuracy, latency, cost
+python eval/run_eval.py --suite olist --split test --ablation  # what each part adds
+python eval/run_eval.py --suite safety                         # 0 executed is the target
+python eval/run_eval.py --suite bird --limit 100               # other databases
+```
+
+Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in `.env` (free account at
+cloud.langfuse.com) to see every question as a trace: one span per agent step and one
+generation per LLM call, with tokens and cost. `querywise -v` prints the trace id.
 
 Design decisions are recorded in [`docs/decisions/`](docs/decisions/).

@@ -6,7 +6,7 @@
 
 ## Reference date
 Today is {reference_date}.
-
+{examples}
 ## Question
 {question}
 

@@ -94,3 +94,75 @@ def test_build_client_skips_providers_without_keys(base_settings) -> None:
 def test_default_provider_order_is_groq_first(base_settings) -> None:
     assert base_settings.llm_providers == ("groq", "gemini")
     assert base_settings.llm_timeout_s == 30.0
+
+
+GROQ_429 = (
+    "Error code: 429 - Rate limit reached for model `openai/gpt-oss-120b` on tokens per "
+    "minute (TPM): Limit 8000, Used 6649, Requested 1895. Please try again in 4.08s."
+)
+
+
+@pytest.mark.parametrize(
+    ("exc", "wait"),
+    [
+        (RuntimeError(GROQ_429), 4.58),
+        (RuntimeError("429 ... Please try again in 1m2.5s."), 60.0),  # capped
+        (RuntimeError("429 RESOURCE_EXHAUSTED {'retryDelay': '17s'}"), 17.5),
+        (RuntimeError("503 UNAVAILABLE. This model is experiencing high demand."), 10.0),
+        (ValueError("401 invalid api key"), None),
+        (RuntimeError("connection reset"), None),
+    ],
+)
+def test_transient_wait(exc, wait) -> None:
+    from querywise.llm.client import transient_wait
+
+    assert transient_wait(exc) == (pytest.approx(wait) if wait is not None else None)
+
+
+class _Flaky:
+    """Fails with ``exc`` for the first ``fails`` calls, then answers."""
+
+    def __init__(self, name: str, exc: Exception, fails: int) -> None:
+        self.name, self.exc, self.fails, self.calls = name, exc, fails, 0
+
+    def complete(self, system, prompt, *, temperature=0.0, max_tokens=2048):
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise self.exc
+        return FakeLLM(["SELECT 1"], name=self.name).complete(system, prompt)
+
+
+def test_waits_and_retries_only_when_every_provider_is_busy() -> None:
+    slept: list[float] = []
+    groq = _Flaky("groq", RuntimeError(GROQ_429), fails=1)
+    gemini = _Broken("gemini", RuntimeError("503 UNAVAILABLE high demand"))
+    resp = FallbackClient([groq, gemini], sleep=slept.append).complete("s", "p")
+    assert resp.text == "SELECT 1" and resp.provider == "groq"
+    assert slept == [pytest.approx(4.58)]  # the shorter of 4.58s (groq) and 10s (gemini)
+    assert any("waited 4.6s" in e for e in resp.fallback_errors)
+
+
+def test_failover_beats_waiting() -> None:
+    slept: list[float] = []
+    groq = _Broken("groq", RuntimeError(GROQ_429))
+    resp = FallbackClient([groq, FakeLLM(["ok"], name="gemini")], sleep=slept.append).complete(
+        "s", "p"
+    )
+    assert resp.provider == "gemini" and slept == []
+
+
+def test_permanent_error_is_not_retried() -> None:
+    slept: list[float] = []
+    groq = _Broken("groq", RuntimeError(GROQ_429))
+    gemini = _Broken("gemini", ValueError("401 invalid api key"))
+    with pytest.raises(LLMError):
+        FallbackClient([groq, gemini], sleep=slept.append).complete("s", "p")
+    assert slept == [] and groq.calls == 1
+
+
+def test_gives_up_after_the_retry_budget() -> None:
+    slept: list[float] = []
+    groq = _Broken("groq", RuntimeError(GROQ_429))
+    with pytest.raises(LLMError, match="waited"):
+        FallbackClient([groq], rate_limit_retries=2, sleep=slept.append).complete("s", "p")
+    assert len(slept) == 2 and groq.calls == 3

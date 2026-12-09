@@ -10,6 +10,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+MAX_VALUE_BYTES = 50_000_000
+
 
 def connect_readonly(db_path: Path) -> sqlite3.Connection:
     """Open ``db_path`` read-only.
@@ -28,4 +30,9 @@ def connect_readonly(db_path: Path) -> sqlite3.Connection:
     uri = f"{db_path.resolve().as_uri()}?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     conn.execute("PRAGMA query_only=ON")
+    # Cap any single string/blob, so printf('%.*c', 1e9, 'x') can't allocate a gigabyte.
+    # Connection.setlimit exists from Python 3.11; on 3.10 the guard's function
+    # blocklist (randomblob, zeroblob) is the only protection (docs/decisions/0006).
+    if hasattr(conn, "setlimit"):
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
     return conn

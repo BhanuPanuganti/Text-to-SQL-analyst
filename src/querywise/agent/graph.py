@@ -33,13 +33,17 @@ from querywise.config import Settings
 from querywise.db.connection import connect_readonly
 from querywise.db.schema import introspect
 from querywise.llm.client import LLMClient, build_client
+from querywise.llm.cost import load_prices
+from querywise.llm.metered import MeteredClient
+from querywise.observability import Tracer, brief, build_tracer
+from querywise.retrieval.index import build_example_index
 from querywise.semantic.glossary import load_glossary
 
 # ------------------------------------------------------------------------------ routing
 
 
 def _route_after_clarify(state: AgentState) -> str:
-    return "link_schema" if state.get("clarified") else "generate_sql"
+    return "link_schema" if state.get("clarified") else "retrieve_examples"
 
 
 def _route_failure(state: AgentState, deps: AgentDeps) -> str:
@@ -64,8 +68,10 @@ def _route_after_check(state: AgentState, deps: AgentDeps) -> str:
     return _route_failure(state, deps) if state.get("status") == "error" else "analyze"
 
 
-def _route_after_analyze(state: AgentState) -> str:
-    return "narrate" if state.get("status") == "ok" else "choose_chart"
+def _route_after_analyze(state: AgentState, deps: AgentDeps) -> str:
+    if state.get("status") == "ok" and deps.narrate:
+        return "narrate"
+    return "choose_chart"
 
 
 def _route_after_verify(state: AgentState) -> str:
@@ -85,6 +91,7 @@ def build_graph(deps: AgentDeps, checkpointer=None):
         ("resolve_followup", nodes.resolve_followup_node),
         ("link_schema", nodes.link_schema_node),
         ("clarify", nodes.clarify_node),
+        ("retrieve_examples", nodes.retrieve_examples_node),
         ("generate_sql", nodes.generate_sql_node),
         ("repair", nodes.repair_node),
         ("guard", nodes.guard_node),
@@ -96,13 +103,14 @@ def build_graph(deps: AgentDeps, checkpointer=None):
         ("choose_chart", nodes.choose_chart_node),
         ("respond", nodes.respond_node),
     ]:
-        g.add_node(name, partial(fn, deps=deps))
+        g.add_node(name, partial(_traced_node, name=name, fn=fn, deps=deps))
 
     g.add_edge(START, "start_turn")
     g.add_edge("start_turn", "resolve_followup")
     g.add_edge("resolve_followup", "link_schema")
     g.add_edge("link_schema", "clarify")
-    g.add_conditional_edges("clarify", _route_after_clarify, ["link_schema", "generate_sql"])
+    g.add_conditional_edges("clarify", _route_after_clarify, ["link_schema", "retrieve_examples"])
+    g.add_edge("retrieve_examples", "generate_sql")
     draft_targets = ["guard", "repair", "respond"]
     g.add_conditional_edges("generate_sql", partial(_route_after_draft, deps=deps), draft_targets)
     g.add_conditional_edges("repair", partial(_route_after_draft, deps=deps), draft_targets)
@@ -117,16 +125,34 @@ def build_graph(deps: AgentDeps, checkpointer=None):
     g.add_conditional_edges(
         "check_result", partial(_route_after_check, deps=deps), ["analyze", "repair", "respond"]
     )
-    g.add_conditional_edges("analyze", _route_after_analyze, ["narrate", "choose_chart"])
+    g.add_conditional_edges(
+        "analyze", partial(_route_after_analyze, deps=deps), ["narrate", "choose_chart"]
+    )
     g.add_edge("narrate", "verify_numbers")
     g.add_conditional_edges("verify_numbers", _route_after_verify, ["narrate", "choose_chart"])
     g.add_edge("choose_chart", "respond")
     g.add_edge("respond", END)
-    return g.compile(checkpointer=checkpointer or InMemorySaver())
+    compiled = g.compile(checkpointer=checkpointer or InMemorySaver())
+    compiled.querywise_tracer = deps.tracer  # read by ask() to open the root trace
+    return compiled
 
 
-def create_deps(settings: Settings, llm: LLMClient | None = None) -> AgentDeps:
-    """Build shared dependencies: introspect the DB once, load the glossary, pick the LLM."""
+def _traced_node(state: AgentState, *, name: str, fn, deps: AgentDeps) -> dict:
+    """Run a node inside its own span. A no-op without Langfuse."""
+    with deps.tracer.observe(name) as span:
+        update = fn(state, deps)
+        span.update(output=brief(update))
+        return update
+
+
+def create_deps(
+    settings: Settings, llm: LLMClient | None = None, tracer: Tracer | None = None
+) -> AgentDeps:
+    """Build shared dependencies: introspect the DB once, load the glossary, pick the LLM.
+
+    The LLM is wrapped so every call carries its cost and, with Langfuse keys set, is
+    traced.
+    """
     conn = connect_readonly(settings.db_path)
     try:
         schema = introspect(conn)
@@ -136,13 +162,19 @@ def create_deps(settings: Settings, llm: LLMClient | None = None) -> AgentDeps:
     unknown = glossary.unknown_tables(schema.table_names)
     if unknown:
         raise ValueError(f"Glossary refers to tables that don't exist: {unknown}")
+    if tracer is None:
+        tracer = build_tracer(
+            settings.langfuse_public_key, settings.langfuse_secret_key, settings.langfuse_base_url
+        )
     return AgentDeps(
         db_path=settings.db_path,
         schema=schema,
         glossary=glossary,
-        llm=llm or build_client(settings),
+        llm=MeteredClient(llm or build_client(settings), load_prices(), tracer),
         max_rows=settings.max_rows,
         query_timeout_s=settings.query_timeout_s,
+        tracer=tracer,
+        examples=build_example_index(settings.examples_path) if settings.examples_path else None,
     )
 
 
@@ -177,9 +209,16 @@ class AgentResponse:
     repair_count: int = 0
     llm_calls: list[LLMCall] = field(default_factory=list)
     elapsed_ms: float = 0.0
+    trace_id: str | None = None  # Langfuse trace, when tracing is on
+
+    @property
+    def cost_usd(self) -> float:
+        return sum(c.get("cost_usd") or 0.0 for c in self.llm_calls)
 
 
-def _to_response(state: dict, thread_id: str, start: float) -> AgentResponse:
+def _to_response(
+    state: dict, thread_id: str, start: float, trace_id: str | None = None
+) -> AgentResponse:
     interrupts = state.get("__interrupt__")
     clarification = interrupts[0].value if interrupts else None
     question = state.get("original_question", state.get("question", ""))
@@ -209,7 +248,26 @@ def _to_response(state: dict, thread_id: str, start: float) -> AgentResponse:
         repair_count=state.get("repair_count", 0),
         llm_calls=state.get("llm_calls", []),
         elapsed_ms=(time.perf_counter() - start) * 1000,
+        trace_id=trace_id,
     )
+
+
+def _run_traced(graph, payload, config: dict, name: str, label: str) -> tuple[dict, str | None]:
+    """Invoke the graph inside a root trace; returns (state, trace_id)."""
+    tracer: Tracer = getattr(graph, "querywise_tracer", None) or Tracer()
+    thread_id = config["configurable"]["thread_id"]
+    with tracer.session(thread_id), tracer.observe(name, as_type="agent", input=label) as root:
+        state = graph.invoke(payload, config)
+        trace_id = tracer.trace_id()
+        interrupts = state.get("__interrupt__")
+        root.update(
+            output={
+                "status": "needs_clarification" if interrupts else state.get("status"),
+                "answer": state.get("answer"),
+                "sql": state.get("sql"),
+            }
+        )
+    return state, trace_id
 
 
 def ask(graph, question: str, thread_id: str | None = None) -> AgentResponse:
@@ -223,13 +281,15 @@ def ask(graph, question: str, thread_id: str | None = None) -> AgentResponse:
     thread_id = thread_id or uuid.uuid4().hex
     config = {"configurable": {"thread_id": thread_id}}
     start = time.perf_counter()
-    state = graph.invoke({"original_question": question, "question": question}, config)
-    return _to_response(state, thread_id, start)
+    state, trace_id = _run_traced(
+        graph, {"original_question": question, "question": question}, config, "ask", question
+    )
+    return _to_response(state, thread_id, start, trace_id)
 
 
 def answer_clarification(graph, thread_id: str, answer: str) -> AgentResponse:
     """Resume a paused run with the user's reply (option number, label or free text)."""
     config = {"configurable": {"thread_id": thread_id}}
     start = time.perf_counter()
-    state = graph.invoke(Command(resume=answer), config)
-    return _to_response(state, thread_id, start)
+    state, trace_id = _run_traced(graph, Command(resume=answer), config, "clarify", answer)
+    return _to_response(state, thread_id, start, trace_id)

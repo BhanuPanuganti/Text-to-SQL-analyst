@@ -63,10 +63,16 @@ BLOCKED_FUNCTIONS = frozenset(
         "zipfile",
         "sqlar_compress",
         "sqlar_uncompress",
+        "randomblob",  # randomblob(1e9) allocates a gigabyte; no analytic use
+        "zeroblob",  # same
     }
 )
 
 _ALLOWED_TOP_LEVEL = (exp.Select, exp.SetOperation)
+# printf/format can build a gigabyte string in one call ('%.*c', 1e9), which the
+# executor's timeout can't interrupt. Allow literal formats with small widths only.
+_FORMAT_FUNCTIONS = frozenset({"printf", "format"})
+_WIDE_FORMAT = re.compile(r"%[-+ 0#,!]*(?:\*|\d{4,}|\d*\.(?:\*|\d{4,}))")
 _UNRESOLVED_COLUMN = re.compile(r"Column '([^']+)' could not be resolved(?! for table)")
 _UNKNOWN_COLUMN = re.compile(r"Unknown column: (\S+)")
 _UNKNOWN_QUALIFIER = re.compile(r"Column '([^']+)' could not be resolved for table: '([^']+)'")
@@ -127,6 +133,8 @@ def guard_sql(sql: str, schema: Schema, max_rows: int = DEFAULT_MAX_ROWS) -> Gua
             if name in BLOCKED_FUNCTIONS:
                 errors.append(f"Function '{name}' is not allowed.")
 
+        errors.extend(_check_format_strings(tree))
+
         # 5. tables -----------------------------------------------------------------------
         errors.extend(_check_tables(tree, schema_lc))
         if errors:
@@ -164,6 +172,21 @@ def _function_name(func: exp.Func) -> str:
     if isinstance(func, exp.Anonymous):
         return func.name.lower()
     return func.sql_name().lower()
+
+
+def _check_format_strings(tree: exp.Expression) -> list[str]:
+    errors = []
+    for func in tree.find_all(exp.Func):
+        name = _function_name(func)
+        if name not in _FORMAT_FUNCTIONS:
+            continue
+        this = func.args.get("this")
+        fmt = this if isinstance(this, exp.Expression) else (func.expressions or [None])[0]
+        if not (isinstance(fmt, exp.Literal) and fmt.is_string):
+            errors.append(f"{name}() needs a literal format string.")
+        elif _WIDE_FORMAT.search(fmt.this):
+            errors.append(f"{name}() widths must be literal and under 1000 (no '*').")
+    return errors
 
 
 def _check_tables(tree: exp.Expression, schema: dict[str, dict[str, str]]) -> list[str]:

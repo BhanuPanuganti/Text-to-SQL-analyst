@@ -74,6 +74,10 @@ def render(resp: AgentResponse, verbose: bool = False) -> str:
             )
             for err in call["fallback_errors"]:
                 lines.append(f"  fell back after -> {err[:200]}")
+        if resp.llm_calls:
+            lines.append(f"cost   : ${resp.cost_usd:.6f} (list price; free tiers cost $0)")
+        if resp.trace_id:
+            lines.append(f"trace  : {resp.trace_id}")
     repairs = f", {resp.repair_count} repair(s)" if resp.repair_count else ""
     lines.append(f"[{resp.status}{repairs}, {resp.elapsed_ms:.0f} ms]")
     return "\n".join(lines)
@@ -122,6 +126,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Setup error: {exc}", file=sys.stderr)
         return 1
 
+    try:
+        return _run(graph, args)
+    finally:
+        graph.querywise_tracer.flush()  # send any buffered Langfuse spans before exit
+
+
+def _run(graph, args: argparse.Namespace) -> int:
     if args.question:
         resp = run_question(graph, " ".join(args.question), args.verbose)
         if args.chart:

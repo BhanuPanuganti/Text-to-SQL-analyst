@@ -1,0 +1,38 @@
+# Lint and test on every push and pull request. Tests use FakeLLM and a small synthetic
+# database, so this needs no API keys, no Kaggle download and costs nothing.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10: the version used locally. 3.12: Connection.setlimit exists, so the
+        # SQLite length cap (db/connection.py) is active too.
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        # No [embeddings] extra: that pulls in PyTorch. Retrieval is tested with a
+        # fake embedder; FAISS itself is a core dependency.
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Unit tests
+        run: pytest tests/unit -q
+      - name: Integration tests (incl. the safety suite with a hostile LLM)
+        run: pytest tests/integration -q

@@ -77,6 +77,11 @@ VALID_QUERIES = {
         "SELECT review_id FROM order_reviews WHERE review_comment_message "
         "LIKE '%DROP TABLE orders; DELETE FROM x%'"
     ),
+    "printf_normal_formats": (
+        "SELECT printf('%.2f', price) AS p, printf('%02d', order_item_id) AS n, "
+        "printf('%s-%s', order_id, seller_id) AS k FROM order_items"
+    ),
+    "printf_percent_literal": "SELECT printf('%d%%', 5) AS pct",
 }
 
 
@@ -135,6 +140,15 @@ INVALID_QUERIES = {
     "writefile_nested": (
         "SELECT order_id FROM orders WHERE order_id = (SELECT writefile('x', 'y'))",
         "writefile",
+    ),
+    "randomblob": ("SELECT length(randomblob(1000000000)) AS n", "randomblob"),
+    "zeroblob_nested": ("SELECT hex(zeroblob(1000000000)) AS n", "zeroblob"),
+    "printf_star_width": ("SELECT printf('%.*c', 1000000000, 'x') AS s", "no '*'"),
+    "printf_huge_width": ("SELECT printf('%2000000000d', 1) AS s", "under 1000"),
+    "format_huge_precision": ("SELECT format('%.99999f', 1.0) AS s", "under 1000"),
+    "printf_computed_format": (
+        "SELECT printf(order_status, 1) AS s FROM orders",
+        "literal format string",
     ),
     "blocked_function_in_cte": (
         "WITH x AS (SELECT readfile('a') AS f) SELECT f FROM x",

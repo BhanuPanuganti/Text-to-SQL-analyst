@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import operator
-from dataclasses import dataclass
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict
 
+from querywise.db.connection import connect_readonly
 from querywise.db.schema import DatabaseSchema
 from querywise.llm.client import LLMClient
+from querywise.observability import Tracer
+
+if TYPE_CHECKING:
+    from querywise.retrieval.index import ExampleIndex
 from querywise.semantic.glossary import Glossary
 
 Status = Literal["ok", "empty", "error"]
@@ -35,6 +42,7 @@ class LLMCall(TypedDict):
     output_tokens: int | None
     latency_ms: float
     fallback_errors: list[str]  # providers that failed before this one answered
+    cost_usd: float | None  # list-price cost; None for unpriced models (FakeLLM)
 
 
 class Attempt(TypedDict):
@@ -78,6 +86,8 @@ class AgentState(TypedDict, total=False):
     linked_tables: list[str]
     glossary_terms: list[str]
     schema_widened: bool
+    # retrieve_examples: [{"id", "question", "sql", "score"}]
+    examples: list[dict[str, Any]]
     # generate_sql / repair
     raw_sql: str | None
     fatal: bool  # unrecoverable (LLM outage): skip repair
@@ -116,6 +126,7 @@ TURN_RESET: dict[str, Any] = {
     "linked_tables": [],
     "glossary_terms": [],
     "schema_widened": False,
+    "examples": [],
     "raw_sql": None,
     "fatal": False,
     "sql": None,
@@ -153,3 +164,13 @@ class AgentDeps:
     query_timeout_s: float = 10.0
     max_repairs: int = 3
     history_turns: int = 3  # previous turns shown to the follow-up rewriter
+    tracer: Tracer = field(default_factory=Tracer)
+    # Few-shot examples from the dev set; None turns retrieval off.
+    examples: ExampleIndex | None = None
+    k_examples: int = 3
+    # Ablation switches (eval): the full system has them all on.
+    use_glossary: bool = True  # schema linking, definitions and clarification
+    check_empty: bool = True  # probe filter values behind empty results
+    narrate: bool = True  # off: template answer, one LLM call fewer (cheaper eval runs)
+    # How queries get a connection; the safety suite wraps it to log every SQLite action.
+    connect: Callable[[Path], sqlite3.Connection] = connect_readonly

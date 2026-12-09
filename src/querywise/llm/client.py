@@ -6,11 +6,12 @@
   (rate limit, outage, bad key), recording which one answered.
 * ``FakeLLM`` returns scripted answers: deterministic, free, for tests.
 
-Token counts are recorded on every response; turning them into cost is M4 (Langfuse).
+Token counts are recorded on every response; ``llm/metered.py`` turns them into cost.
 """
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -33,6 +34,12 @@ class LLMResponse:
     latency_ms: float = 0.0
     # Errors from providers that were tried before this one answered.
     fallback_errors: tuple[str, ...] = ()
+    cost_usd: float | None = None  # set by MeteredClient from llm/cost.py; None if unpriced
+
+
+def _sum_tokens(*counts: int | None) -> int | None:
+    known = [c for c in counts if c is not None]
+    return sum(known) if known else None
 
 
 class LLMClient(Protocol):
@@ -88,7 +95,11 @@ class GeminiClient:
             provider=self.name,
             model=self.model,
             input_tokens=getattr(usage, "prompt_token_count", None),
-            output_tokens=getattr(usage, "candidates_token_count", None),
+            # Thinking tokens are billed as output but not counted in candidates_token_count.
+            output_tokens=_sum_tokens(
+                getattr(usage, "candidates_token_count", None),
+                getattr(usage, "thoughts_token_count", None),
+            ),
             latency_ms=(time.perf_counter() - start) * 1000,
         )
 
@@ -133,31 +144,72 @@ class GroqClient:
 # ---------------------------------------------------------------------------- fallback
 
 
+_TRANSIENT = re.compile(
+    r"429|503|rate.?limit|resource.?exhausted|unavailable|overloaded|high demand", re.IGNORECASE
+)
+_RETRY_IN = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s|retryDelay\W+(\d+(?:\.\d+)?)s")
+DEFAULT_WAIT_S = 10.0
+MAX_WAIT_S = 60.0
+
+
+def transient_wait(exc: BaseException) -> float | None:
+    """Seconds to wait before retrying, if ``exc`` is a rate limit or overload; else None."""
+    text = f"{type(exc).__name__}: {exc}"
+    if not _TRANSIENT.search(text):
+        return None
+    m = _RETRY_IN.search(text)
+    if not m:
+        return DEFAULT_WAIT_S
+    minutes, secs, retry_delay = m.groups()
+    seconds = float(retry_delay) if retry_delay else int(minutes or 0) * 60 + float(secs)
+    return min(seconds + 0.5, MAX_WAIT_S)
+
+
 class FallbackClient:
-    """Try each client in order; return the first answer."""
+    """Try each client in order; return the first answer.
+
+    Failover is immediate. Only when every provider failed with a temporary error
+    (rate limit, overload) does it wait as long as the providers asked (at most
+    ``MAX_WAIT_S``) and try them all again, up to ``rate_limit_retries`` times.
+    """
 
     name = "fallback"
 
-    def __init__(self, clients: Sequence[LLMClient]) -> None:
+    def __init__(
+        self,
+        clients: Sequence[LLMClient],
+        rate_limit_retries: int = 3,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         if not clients:
             raise ValueError("FallbackClient needs at least one client")
         self.clients = list(clients)
+        self.rate_limit_retries = rate_limit_retries
+        self._sleep = sleep
 
     def complete(
         self, system: str, prompt: str, *, temperature: float = 0.0, max_tokens: int = 2048
     ) -> LLMResponse:
         errors: list[str] = []
-        for client in self.clients:
-            try:
-                resp = client.complete(
-                    system, prompt, temperature=temperature, max_tokens=max_tokens
-                )
-            except Exception as exc:  # any provider failure -> try the next one
-                errors.append(f"{client.name}: {type(exc).__name__}: {exc}")
-                continue
-            if errors:
-                resp = LLMResponse(**{**resp.__dict__, "fallback_errors": tuple(errors)})
-            return resp
+        for round_no in range(self.rate_limit_retries + 1):
+            waits: list[float | None] = []
+            for client in self.clients:
+                try:
+                    resp = client.complete(
+                        system, prompt, temperature=temperature, max_tokens=max_tokens
+                    )
+                except Exception as exc:  # any provider failure -> try the next one
+                    errors.append(f"{client.name}: {type(exc).__name__}: {exc}")
+                    waits.append(transient_wait(exc))
+                    continue
+                if errors:
+                    resp = LLMResponse(**{**resp.__dict__, "fallback_errors": tuple(errors)})
+                return resp
+            if None in waits or round_no == self.rate_limit_retries:
+                break  # a permanent error (bad key, bad request), or out of retries
+            wait = min(w for w in waits if w is not None)
+            errors.append(f"(all providers busy: waited {wait:.1f}s, then retried)")
+            self._sleep(wait)
         raise LLMError("All LLM providers failed:\n  " + "\n  ".join(errors))
 
 
@@ -187,7 +239,7 @@ def build_client(settings: Settings) -> FallbackClient:
             "No LLM API key found. Set GEMINI_API_KEY and/or GROQ_API_KEY in .env "
             "(see .env.example)."
         )
-    return FallbackClient(clients)
+    return FallbackClient(clients, rate_limit_retries=settings.llm_rate_limit_retries)
 
 
 # ------------------------------------------------------------------------------- fake

@@ -1,0 +1,88 @@
+# Real-LLM smoke eval: 20 dev questions plus the safety suite, on the real Olist data.
+# Runs nightly and on demand (Actions tab -> "Eval smoke" -> Run workflow).
+#
+# Repository secrets needed (Settings -> Secrets and variables -> Actions):
+#   GROQ_API_KEY (and/or GEMINI_API_KEY)  - the LLM
+#   KAGGLE_USERNAME, KAGGLE_KEY           - to download the Olist CSVs
+#   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (optional) - traces
+name: Eval smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of dev questions"
+        default: "20"
+  schedule:
+    - cron: "30 2 * * *" # 02:30 UTC daily
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+      LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (CPU-only PyTorch for the embedding model)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev,embeddings]"
+
+      - name: Cache the built database
+        id: db-cache
+        uses: actions/cache@v4
+        with:
+          path: data/olist.db
+          key: olist-db-${{ hashFiles('src/querywise/db/build.py') }}
+      - name: Download the Olist CSVs from Kaggle and build the database
+        if: steps.db-cache.outputs.cache-hit != 'true'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          mkdir -p data/raw
+          curl -sSfL -u "$KAGGLE_USERNAME:$KAGGLE_KEY" -o olist.zip \
+            https://www.kaggle.com/api/v1/datasets/download/olistbr/brazilian-ecommerce
+          unzip -q -o olist.zip -d data/raw
+          python scripts/build_db.py
+
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-all-MiniLM-L6-v2
+
+      - name: Safety suite (hostile LLM, real database)
+        run: python eval/run_eval.py --suite safety --mode adversarial
+      - name: Smoke eval (dev split)
+        run: |
+          python eval/run_eval.py --suite olist --split dev \
+            --limit "${{ github.event.inputs.limit || '20' }}" --delay 2
+      - name: Write the reports to the job summary
+        if: always()
+        run: |
+          for f in eval/reports/*/report.md; do
+            [ -f "$f" ] && { echo "<details><summary>$f</summary>"; echo; cat "$f"; echo "</details>"; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports
+          path: eval/reports/
+          retention-days: 30

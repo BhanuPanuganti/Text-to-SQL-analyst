@@ -134,3 +134,31 @@ def ro_conn(mini_db_path: Path):
     conn: sqlite3.Connection = connect_readonly(mini_db_path)
     yield conn
     conn.close()
+
+
+class WordHashEmbedder:
+    """Fake embedder: bag of words hashed into 256 dims, L2-normalized.
+
+    Similar wording gives similar vectors, so retrieval is testable without
+    downloading a model.
+    """
+
+    dims = 256
+
+    def encode(self, texts):
+        import hashlib
+        import re
+
+        import numpy as np
+
+        out = np.zeros((len(texts), self.dims), dtype="float32")
+        for row, text in enumerate(texts):
+            for word in re.findall(r"[a-z0-9]+", text.lower()):
+                out[row, int(hashlib.md5(word.encode()).hexdigest(), 16) % self.dims] += 1
+        norms = np.linalg.norm(out, axis=1, keepdims=True)
+        return out / np.where(norms == 0, 1, norms)
+
+
+@pytest.fixture
+def fake_embedder() -> WordHashEmbedder:
+    return WordHashEmbedder()
