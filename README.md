@@ -3,8 +3,8 @@
 An AI data analyst for the Olist Brazilian e-commerce database (SQLite). Ask a business
 question in plain English and get a short narrative, a chart, the SQL and the data.
 
-> Status: **M0**: scaffold, database build, schema introspection, SQL guard.
-> The agent, evaluation, API/UI and deployment come in later milestones.
+> Status: **M1**: a LangGraph agent answers simple questions end to end from the CLI.
+> Repair, clarification, insights, evaluation, API/UI and deployment come later.
 
 ## Setup (Windows / PowerShell)
 
@@ -23,6 +23,21 @@ python scripts/build_db.py
 
 This writes `data/olist.db`, prints row counts (warning on any mismatch with the public
 release) and a monthly order profile used to pick the glossary's reference date.
+
+## Ask a question
+
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and/or `GROQ_API_KEY`. Then:
+
+```powershell
+querywise "Top 5 product categories by revenue"
+querywise -v "Average review score by seller state"   # also shows tables, terms, tokens
+querywise                                              # interactive mode
+```
+
+How it works (M1): **link schema** (glossary + foreign keys pick the tables) ->
+**generate SQL** (LLM, with only those tables and the matching business definitions) ->
+**guard** -> **execute** (read-only) -> **respond**. Business definitions live in
+[`src/querywise/semantic/glossary.yaml`](src/querywise/semantic/glossary.yaml).
 
 ## Tests and lint
 

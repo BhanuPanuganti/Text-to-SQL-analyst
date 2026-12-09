@@ -12,6 +12,12 @@ dependencies = [
     "pandas>=2.2,<3",
     # SQLGlot's API changes between majors; pin to the one the guard is tested against.
     "sqlglot>=30.39,<31",
+    "langgraph>=1.2,<2",
+    "google-genai>=2.0",
+    "groq>=1.0",
+    "pydantic>=2.7,<3",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
@@ -20,8 +26,14 @@ dev = [
     "ruff>=0.6",
 ]
 
+[project.scripts]
+querywise = "querywise.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+querywise = ["semantic/*.yaml", "agent/prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

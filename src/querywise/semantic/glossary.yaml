@@ -1,0 +1,146 @@
+# Business glossary: the analyst's shared vocabulary.
+#
+# Each term:
+#   synonyms   words/phrases in a question that mean this term (matched as whole words,
+#              case-insensitive, plural "s" optional)
+#   tables     tables the term needs (feeds schema linking)
+#   definition the agreed business rule, given to the LLM verbatim
+#
+# DRAFT: these definitions are business decisions. Review every one (see README).
+
+# "Today" for relative dates ("last quarter", "this year"). Olist data is 2016-2018.
+# Confirmed from scripts/build_db.py: Aug 2018 is the last full month (6,512 orders);
+# Sep/Oct 2018 hold only 16 and 4 orders, none delivered, so the raw max date
+# (2018-10-17) would make "last month"/"last quarter" nearly empty.
+reference_date: "2018-08-31"
+
+terms:
+  - name: revenue
+    synonyms: [revenue, sales, gmv, turnover, earnings, income]
+    tables: [orders, order_items]
+    definition: >-
+      Revenue = SUM(order_items.price) over orders with orders.order_status = 'delivered'.
+      It is product value only and excludes freight (order_items.freight_value).
+      order_payments.payment_value is what the customer paid (includes freight) and is
+      NOT revenue.
+
+  - name: order count
+    synonyms: [order, purchase, number of orders, order volume]
+    tables: [orders]
+    definition: >-
+      Count orders with COUNT(DISTINCT orders.order_id). order_items has one row per item,
+      so counting its rows counts items, not orders.
+
+  - name: delivered order
+    synonyms: [delivered, fulfilled, completed]
+    tables: [orders]
+    definition: >-
+      An order with orders.order_status = 'delivered'. Other statuses: shipped, canceled,
+      unavailable, invoiced, processing, created, approved.
+
+  - name: late delivery
+    synonyms: [late, delayed, delay, on time, on-time, overdue]
+    tables: [orders]
+    definition: >-
+      A delivered order is late when date(order_delivered_customer_date) >
+      date(order_estimated_delivery_date). Compare with date(): the estimate has no time
+      of day. Late rate = late delivered orders / delivered orders with a delivery date.
+
+  - name: delivery time
+    synonyms: [delivery time, days to deliver, shipping time, lead time, time to deliver]
+    tables: [orders]
+    definition: >-
+      Days from purchase to delivery = julianday(order_delivered_customer_date) -
+      julianday(order_purchase_timestamp), for delivered orders with a delivery date.
+
+  - name: average order value
+    synonyms: [average order value, aov, average ticket, average basket]
+    tables: [orders, order_items]
+    definition: >-
+      AOV = revenue / number of delivered orders, i.e. first SUM(price) per delivered
+      order, then AVG over orders. Excludes freight.
+
+  - name: customer
+    synonyms: [customer, buyer, client, shopper]
+    tables: [customers]
+    definition: >-
+      A person is customers.customer_unique_id. customers.customer_id is a per-order key
+      (one per order), so count people with COUNT(DISTINCT customers.customer_unique_id).
+
+  - name: active customer
+    synonyms: [active customer, active buyer, active user]
+    tables: [customers, orders]
+    definition: >-
+      A customer_unique_id with at least one order in the 90 days up to and including
+      the reference date.
+
+  - name: repeat customer
+    synonyms: [repeat customer, returning customer, loyal customer, repeat buyer, retention]
+    tables: [customers, orders]
+    definition: >-
+      A customer_unique_id with 2 or more distinct orders.
+
+  - name: seller
+    synonyms: [seller, vendor, merchant, store, shop]
+    tables: [sellers, order_items]
+    definition: >-
+      sellers.seller_id. Sellers link to orders through order_items.seller_id.
+
+  - name: product category
+    synonyms: [category, product category, product, item, department]
+    tables: [products, product_category_name_translation, order_items]
+    definition: >-
+      Report categories in English: LEFT JOIN product_category_name_translation t ON
+      t.product_category_name = products.product_category_name and use
+      t.product_category_name_english. Some products have no category (NULL) and a few
+      categories have no translation; keep them visible rather than dropping them silently.
+
+  - name: review score
+    synonyms: [review, rating, score, satisfaction, stars, feedback, comment]
+    tables: [order_reviews]
+    definition: >-
+      order_reviews.review_score from 1 (worst) to 5 (best). An order can have more than
+      one review row; average review_score per order before averaging across orders when
+      precision matters.
+
+  - name: payment
+    synonyms: [payment, paid, pay, installment, credit card, boleto, voucher, debit card]
+    tables: [order_payments]
+    definition: >-
+      order_payments has one row per payment method per order (payment_sequential).
+      payment_type values: credit_card, boleto, voucher, debit_card, not_defined.
+      payment_value includes freight.
+
+  - name: freight
+    synonyms: [freight, shipping cost, shipping fee, delivery cost, delivery fee]
+    tables: [order_items]
+    definition: >-
+      order_items.freight_value, per item. Total freight for an order is
+      SUM(freight_value) over its items.
+
+  - name: location
+    synonyms: [state, city, region, location]
+    tables: [customers]
+    definition: >-
+      Use customers.customer_state / customer_city for where customers are, and
+      sellers.seller_state / seller_city for where sellers are. States are two-letter
+      codes ('SP', 'RJ', 'MG', ...). City names are lowercase without accents.
+
+  - name: geolocation
+    synonyms: [latitude, longitude, lat, lng, geolocation, coordinates, map]
+    tables: [geolocation]
+    definition: >-
+      geolocation has many rows per zip prefix. Join on zip_code_prefix only after
+      aggregating it (e.g. AVG(lat), AVG(lng) per prefix) to avoid multiplying rows.
+
+  - name: time period
+    synonyms: [month, monthly, year, yearly, annual, quarter, quarterly, week, weekly,
+               daily, trend, over time, last, this year, growth]
+    tables: [orders]
+    definition: >-
+      Bucket by orders.order_purchase_timestamp unless the question names another date.
+      Month: strftime('%Y-%m', ts). Year: strftime('%Y', ts). Quarter:
+      strftime('%Y', ts) || '-Q' || ((CAST(strftime('%m', ts) AS INTEGER) + 2) / 3).
+      Relative periods are full calendar periods before the reference date: with
+      reference date 2018-08-31, "last quarter" is 2018-04-01 to 2018-06-30 and "last
+      month" is 2018-07-01 to 2018-07-31.

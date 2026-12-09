@@ -288,3 +288,16 @@ def test_guarded_sql_returns_same_rows_as_original(name: str, ro_conn, olist_sch
         pytest.fail(f"test query itself is invalid SQLite: {exc}")
     actual = ro_conn.execute(guarded.sql).fetchall()
     assert sorted(map(repr, actual)) == sorted(map(repr, expected))
+
+
+@pytest.mark.parametrize(
+    ("sql", "enforced"),
+    [
+        ("SELECT order_id FROM orders", True),
+        ("SELECT order_id FROM orders LIMIT 5000", True),
+        ("SELECT order_id FROM orders LIMIT -1", True),
+        ("SELECT order_id FROM orders LIMIT 5", False),
+    ],
+)
+def test_limit_enforced_flag(sql: str, enforced: bool, olist_schema) -> None:
+    assert guard_sql(sql, olist_schema).limit_enforced is enforced

@@ -77,6 +77,9 @@ class GuardResult:
     ok: bool
     sql: str  # safe, LIMIT-ed SQL if ok; the input SQL otherwise
     errors: tuple[str, ...] = field(default_factory=tuple)
+    # True when the guard added or lowered the outer LIMIT: a result with exactly
+    # ``max_rows`` rows may then have been cut off.
+    limit_enforced: bool = False
 
 
 def guard_sql(sql: str, schema: Schema, max_rows: int = DEFAULT_MAX_ROWS) -> GuardResult:
@@ -135,8 +138,10 @@ def guard_sql(sql: str, schema: Schema, max_rows: int = DEFAULT_MAX_ROWS) -> Gua
             return reject(column_error)
 
         # 7. row limit --------------------------------------------------------------------
-        limited = _enforce_limit(tree, max_rows)
-        return GuardResult(ok=True, sql=limited.sql(dialect=DIALECT), errors=())
+        limited, enforced = _enforce_limit(tree, max_rows)
+        return GuardResult(
+            ok=True, sql=limited.sql(dialect=DIALECT), errors=(), limit_enforced=enforced
+        )
 
     except Exception as exc:  # fail closed: anything unexpected is a rejection
         return reject(f"Query could not be validated ({type(exc).__name__}: {_first_line(exc)}).")
@@ -245,23 +250,23 @@ def _explain_column_error(
     return f"{detail} Available columns: {available}." if available else detail
 
 
-def _enforce_limit(tree: exp.Query, max_rows: int) -> exp.Query:
+def _enforce_limit(tree: exp.Query, max_rows: int) -> tuple[exp.Query, bool]:
     """Add ``LIMIT max_rows`` to the outermost query, or lower a larger literal limit.
 
-    A non-literal LIMIT expression is left alone; the executor's row cap still applies.
+    Returns the new tree and whether the limit was added/lowered. A non-literal LIMIT
+    expression is left alone; the executor's row cap still applies.
     """
     tree = tree.copy()
     limit = tree.args.get("limit")
     if limit is None:
-        return tree.limit(max_rows, dialect=DIALECT, copy=False)
+        return tree.limit(max_rows, dialect=DIALECT, copy=False), True
 
     value = limit.expression
-    if isinstance(value, exp.Var) and value.name.upper() == "ALL":
-        # SQLGlot reads SQLite's "LIMIT -1" (no limit) as LIMIT ALL.
+    unbounded = isinstance(value, exp.Var) and value.name.upper() == "ALL"  # SQLite LIMIT -1
+    too_big = (
+        isinstance(value, exp.Literal) and value.is_int and not 0 <= int(value.name) <= max_rows
+    )
+    if unbounded or too_big or isinstance(value, exp.Neg):
         limit.set("expression", exp.Literal.number(max_rows))
-    elif isinstance(value, exp.Literal) and value.is_int:
-        if not 0 <= int(value.name) <= max_rows:
-            limit.set("expression", exp.Literal.number(max_rows))
-    elif isinstance(value, exp.Neg):
-        limit.set("expression", exp.Literal.number(max_rows))
-    return tree
+        return tree, True
+    return tree, False
