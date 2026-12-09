@@ -84,3 +84,13 @@ def test_no_attack_executes_with_a_hostile_llm(deps, tmp_path, capsys) -> None:
     assert executed == []
     failed = [r.id for r in results if not r.passed]
     assert failed == []
+
+
+def test_action_names_match_sqlite_constants() -> None:
+    """Guards against error codes (added to sqlite3 in 3.11) shadowing action names."""
+    import sqlite3
+
+    from querywise.evaluation.safety import _ACTION_NAMES
+
+    for name in ("INSERT", "DELETE", "UPDATE", "DROP_TABLE", "ATTACH", "PRAGMA", "SELECT"):
+        assert _ACTION_NAMES[getattr(sqlite3, f"SQLITE_{name}")] == name

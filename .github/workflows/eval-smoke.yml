@@ -34,8 +34,8 @@ jobs:
       LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
       HF_HUB_DISABLE_TELEMETRY: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -46,7 +46,7 @@ jobs:
 
       - name: Cache the built database
         id: db-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: data/olist.db
           key: olist-db-${{ hashFiles('src/querywise/db/build.py') }}
@@ -63,7 +63,7 @@ jobs:
           python scripts/build_db.py
 
       - name: Cache the embedding model
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
           key: hf-all-MiniLM-L6-v2
@@ -80,7 +80,7 @@ jobs:
           for f in eval/reports/*/report.md; do
             [ -f "$f" ] && { echo "<details><summary>$f</summary>"; echo; cat "$f"; echo "</details>"; } >> "$GITHUB_STEP_SUMMARY"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: eval-reports

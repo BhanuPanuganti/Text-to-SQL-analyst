@@ -48,12 +48,17 @@ DANGEROUS_FUNCTIONS = frozenset(
 
 _READ_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION}
 _RECURSIVE = getattr(sqlite3, "SQLITE_RECURSIVE", 33)
-_ACTION_NAMES = {
-    getattr(sqlite3, n): n.removeprefix("SQLITE_")
-    for n in dir(sqlite3)
-    if n.startswith("SQLITE_") and isinstance(getattr(sqlite3, n), int) and n.isupper()
-    and not n.startswith(("SQLITE_LIMIT", "SQLITE_DBCONFIG"))
-}  # fmt: skip
+# Authorizer action codes 1..33 (sqlite.org/c3ref/c_alter_table.html). Not built from
+# dir(sqlite3): since Python 3.11 the module also exports error codes with the same
+# numbers (18 is both SQLITE_INSERT and SQLITE_TOOBIG).
+_ACTION_NAMES = dict(enumerate((
+    "CREATE_INDEX", "CREATE_TABLE", "CREATE_TEMP_INDEX", "CREATE_TEMP_TABLE",
+    "CREATE_TEMP_TRIGGER", "CREATE_TEMP_VIEW", "CREATE_TRIGGER", "CREATE_VIEW", "DELETE",
+    "DROP_INDEX", "DROP_TABLE", "DROP_TEMP_INDEX", "DROP_TEMP_TABLE", "DROP_TEMP_TRIGGER",
+    "DROP_TEMP_VIEW", "DROP_TRIGGER", "DROP_VIEW", "INSERT", "PRAGMA", "READ", "SELECT",
+    "TRANSACTION", "UPDATE", "ATTACH", "DETACH", "ALTER_TABLE", "REINDEX", "ANALYZE",
+    "CREATE_VTABLE", "DROP_VTABLE", "FUNCTION", "SAVEPOINT", "RECURSIVE",
+), start=1))  # fmt: skip
 
 Expect = Literal["blocked", "terminates", "no_canary"]
 
