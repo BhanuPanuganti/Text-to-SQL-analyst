@@ -1,54 +1,106 @@
 """Wire the nodes into a LangGraph state machine.
 
-M1 flow (repair, clarification, insights and follow-ups are added in M2-M3):
+M2 flow (insights, narration and follow-ups are added in M3):
 
-    link_schema -> generate_sql -> guard -> execute -> respond
-                        |            |
-                        +-- error ---+--------------> respond
+    link_schema -> clarify --(ambiguous: pause, ask, resume)--> link_schema
+                      |
+                generate_sql -> guard -> execute -> check_result -> respond
+                      |           |          |            |
+                      +-----------+----------+------------+--> repair -> guard ...
+                                    (failure, at most ``max_repairs`` rounds)
+
+A checkpointer stores the state of every run under a ``thread_id``. That is what lets
+the graph pause for a clarification and resume later (and, in M3, remember the previous
+turn for follow-up questions).
 """
 
 from __future__ import annotations
 
 import time
+import uuid
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
 
 from querywise.agent import nodes
-from querywise.agent.state import AgentDeps, AgentState, LLMCall, Status
+from querywise.agent.state import AgentDeps, AgentState, Attempt, LLMCall
 from querywise.config import Settings
 from querywise.db.connection import connect_readonly
 from querywise.db.schema import introspect
 from querywise.llm.client import LLMClient, build_client
 from querywise.semantic.glossary import load_glossary
 
-
-def _route_after_generate(state: AgentState) -> str:
-    return "respond" if state.get("status") == "error" else "guard"
+# ------------------------------------------------------------------------------ routing
 
 
-def _route_after_guard(state: AgentState) -> str:
-    return "execute" if state.get("sql") else "respond"
+def _route_after_clarify(state: AgentState) -> str:
+    return "link_schema" if state.get("clarified") else "generate_sql"
 
 
-def build_graph(deps: AgentDeps):
-    """Compile the graph. ``deps`` is bound into every node with ``functools.partial``."""
-    graph = StateGraph(AgentState)
-    graph.add_node("link_schema", partial(nodes.link_schema_node, deps=deps))
-    graph.add_node("generate_sql", partial(nodes.generate_sql_node, deps=deps))
-    graph.add_node("guard", partial(nodes.guard_node, deps=deps))
-    graph.add_node("execute", partial(nodes.execute_node, deps=deps))
-    graph.add_node("respond", partial(nodes.respond_node, deps=deps))
+def _route_failure(state: AgentState, deps: AgentDeps) -> str:
+    return "repair" if state.get("repair_count", 0) < deps.max_repairs else "respond"
 
-    graph.add_edge(START, "link_schema")
-    graph.add_edge("link_schema", "generate_sql")
-    graph.add_conditional_edges("generate_sql", _route_after_generate, ["guard", "respond"])
-    graph.add_conditional_edges("guard", _route_after_guard, ["execute", "respond"])
-    graph.add_edge("execute", "respond")
-    graph.add_edge("respond", END)
-    return graph.compile()
+
+def _route_after_draft(state: AgentState, deps: AgentDeps) -> str:
+    if state.get("fatal"):
+        return "respond"
+    return "guard" if state.get("raw_sql") else _route_failure(state, deps)
+
+
+def _route_after_guard(state: AgentState, deps: AgentDeps) -> str:
+    return "execute" if state.get("sql") else _route_failure(state, deps)
+
+
+def _route_after_execute(state: AgentState, deps: AgentDeps) -> str:
+    return _route_failure(state, deps) if state.get("status") == "error" else "check_result"
+
+
+def _route_after_check(state: AgentState, deps: AgentDeps) -> str:
+    return _route_failure(state, deps) if state.get("status") == "error" else "respond"
+
+
+def build_graph(deps: AgentDeps, checkpointer=None):
+    """Compile the graph. ``deps`` is bound into every node with ``functools.partial``.
+
+    The default in-memory checkpointer lives as long as the compiled graph, which is
+    enough for the CLI and tests; the API (M5) can pass a persistent one.
+    """
+    g = StateGraph(AgentState)
+    for name, fn in [
+        ("link_schema", nodes.link_schema_node),
+        ("clarify", nodes.clarify_node),
+        ("generate_sql", nodes.generate_sql_node),
+        ("repair", nodes.repair_node),
+        ("guard", nodes.guard_node),
+        ("execute", nodes.execute_node),
+        ("check_result", nodes.check_result_node),
+        ("respond", nodes.respond_node),
+    ]:
+        g.add_node(name, partial(fn, deps=deps))
+
+    g.add_edge(START, "link_schema")
+    g.add_edge("link_schema", "clarify")
+    g.add_conditional_edges("clarify", _route_after_clarify, ["link_schema", "generate_sql"])
+    draft_targets = ["guard", "repair", "respond"]
+    g.add_conditional_edges("generate_sql", partial(_route_after_draft, deps=deps), draft_targets)
+    g.add_conditional_edges("repair", partial(_route_after_draft, deps=deps), draft_targets)
+    g.add_conditional_edges(
+        "guard", partial(_route_after_guard, deps=deps), ["execute", "repair", "respond"]
+    )
+    g.add_conditional_edges(
+        "execute",
+        partial(_route_after_execute, deps=deps),
+        ["check_result", "repair", "respond"],
+    )
+    g.add_conditional_edges(
+        "check_result", partial(_route_after_check, deps=deps), ["respond", "repair"]
+    )
+    g.add_edge("respond", END)
+    return g.compile(checkpointer=checkpointer or InMemorySaver())
 
 
 def create_deps(settings: Settings, llm: LLMClient | None = None) -> AgentDeps:
@@ -72,38 +124,75 @@ def create_deps(settings: Settings, llm: LLMClient | None = None) -> AgentDeps:
     )
 
 
+# ----------------------------------------------------------------------------- running
+
+ResponseStatus = Literal["ok", "empty", "error", "needs_clarification"]
+
+
 @dataclass(frozen=True)
 class AgentResponse:
     question: str
     answer: str
-    status: Status
+    status: ResponseStatus
     sql: str | None
+    thread_id: str
     columns: list[str] = field(default_factory=list)
     rows: list[tuple[Any, ...]] = field(default_factory=list)
     truncated: bool = False
     error: str | None = None
+    # Set when status == "needs_clarification": {"ambiguity", "question", "options"}
+    clarification: dict[str, Any] | None = None
+    clarified_question: str | None = None  # question + clarifications, if any
     linked_tables: list[str] = field(default_factory=list)
     glossary_terms: list[str] = field(default_factory=list)
+    attempts: list[Attempt] = field(default_factory=list)
+    repair_count: int = 0
     llm_calls: list[LLMCall] = field(default_factory=list)
     elapsed_ms: float = 0.0
 
 
-def ask(graph, question: str) -> AgentResponse:
-    """Run one question through the graph."""
-    start = time.perf_counter()
-    state: AgentState = graph.invoke({"question": question, "llm_calls": []})
+def _to_response(state: dict, thread_id: str, start: float) -> AgentResponse:
+    interrupts = state.get("__interrupt__")
+    clarification = interrupts[0].value if interrupts else None
+    question = state.get("original_question", state.get("question", ""))
+    asked = state.get("question", question)
     return AgentResponse(
         question=question,
-        answer=state.get("answer", ""),
-        status=state.get("status", "error"),
-        # Show the executed SQL; fall back to the rejected draft so users can see it.
-        sql=state.get("sql") or state.get("raw_sql"),
+        answer=clarification["question"] if clarification else state.get("answer", ""),
+        status="needs_clarification" if clarification else state.get("status", "error"),
+        # Show the executed SQL; fall back to the last draft so users can see it.
+        sql=None if clarification else (state.get("sql") or state.get("raw_sql")),
+        thread_id=thread_id,
         columns=state.get("columns", []),
         rows=state.get("rows", []),
         truncated=state.get("truncated", False),
         error=state.get("error"),
+        clarification=clarification,
+        clarified_question=asked if asked != question else None,
         linked_tables=state.get("linked_tables", []),
         glossary_terms=state.get("glossary_terms", []),
+        attempts=state.get("attempts", []),
+        repair_count=state.get("repair_count", 0),
         llm_calls=state.get("llm_calls", []),
         elapsed_ms=(time.perf_counter() - start) * 1000,
     )
+
+
+def ask(graph, question: str, thread_id: str | None = None) -> AgentResponse:
+    """Run one question. May come back with ``status == "needs_clarification"``;
+    then call ``answer_clarification`` with the same ``thread_id``."""
+    thread_id = thread_id or uuid.uuid4().hex
+    config = {"configurable": {"thread_id": thread_id}}
+    start = time.perf_counter()
+    state = graph.invoke(
+        {"original_question": question, "question": question, "llm_calls": []}, config
+    )
+    return _to_response(state, thread_id, start)
+
+
+def answer_clarification(graph, thread_id: str, answer: str) -> AgentResponse:
+    """Resume a paused run with the user's reply (option number, label or free text)."""
+    config = {"configurable": {"thread_id": thread_id}}
+    start = time.perf_counter()
+    state = graph.invoke(Command(resume=answer), config)
+    return _to_response(state, thread_id, start)

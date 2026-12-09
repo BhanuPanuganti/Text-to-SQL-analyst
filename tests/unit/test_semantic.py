@@ -118,3 +118,51 @@ def test_link_schema_explains_every_table(glossary, schema) -> None:
 def test_link_schema_is_deterministic(glossary, schema) -> None:
     q = "Revenue by seller and category per month"
     assert link_schema(q, schema, glossary) == link_schema(q, schema, glossary)
+
+
+# ------------------------------------------------------------------------ ambiguities
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        # location: whose state?
+        ("Revenue by state", "location_owner"),
+        ("Top 10 cities", "location_owner"),  # 'cities' must match 'city'
+        ("How many customers per state?", None),
+        ("Average review score by seller state", None),
+        # sales: money or units?
+        ("Top categories by sales", "sales_measure"),
+        ("Total sales value per month", None),
+        ("How many items were sold in 2017?", None),
+        # ranking: by what?
+        ("Who are the best sellers?", "ranking_metric"),
+        ("Worst performing categories", "ranking_metric"),
+        ("Best sellers by revenue", None),
+        ("Top 5 product categories by revenue last quarter", None),
+        ("Top 10 states by customers", None),
+        # nothing ambiguous
+        ("How many orders per month in 2017?", None),
+        ("Average delivery time in days", None),
+    ],
+)
+def test_find_ambiguity(glossary: Glossary, question: str, expected: str | None) -> None:
+    found = glossary.find_ambiguity(question)
+    assert (found.name if found else None) == expected
+
+
+def test_find_ambiguity_skips_resolved(glossary: Glossary) -> None:
+    assert glossary.find_ambiguity("Revenue by state", skip=["location_owner"]) is None
+
+
+def test_chosen_option_resolves_the_ambiguity(glossary: Glossary) -> None:
+    """Appending any option's clarification must stop the same question being asked."""
+    for amb in glossary.ambiguities:
+        trigger = amb.triggers[0]
+        for option in amb.options:
+            clarified = f"{trigger} breakdown\nClarification: {option.clarification}"
+            assert not amb.applies_to(clarified), (amb.name, option.label)
+
+
+def test_plural_y_forms_match(glossary: Glossary) -> None:
+    assert "product category" in {t.name for t in glossary.match("revenue by categories")}

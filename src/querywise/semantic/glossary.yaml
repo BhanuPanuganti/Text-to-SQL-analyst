@@ -120,7 +120,7 @@ terms:
 
   - name: location
     synonyms: [state, city, region, location]
-    tables: [customers]
+    tables: []  # customers or sellers: decided by the entity's own term / clarification
     definition: >-
       Use customers.customer_state / customer_city for where customers are, and
       sellers.seller_state / seller_city for where sellers are. States are two-letter
@@ -144,3 +144,46 @@ terms:
       Relative periods are full calendar periods before the reference date: with
       reference date 2018-08-31, "last quarter" is 2018-04-01 to 2018-06-30 and "last
       month" is 2018-07-01 to 2018-07-31.
+
+# ----------------------------------------------------------------------------
+# Ambiguities: ask the user instead of guessing. An ambiguity fires when one of its
+# triggers appears and none of its resolved_by words do. One question at a time.
+ambiguities:
+  - name: location_owner
+    triggers: [state, city, region, location]
+    resolved_by: [customer, buyer, client, shopper, seller, vendor, merchant, store, shop]
+    question: Do you mean where the customers are, or where the sellers are?
+    options:
+      - label: Customer location
+        clarification: Use the customer's location (customers.customer_state / customer_city).
+      - label: Seller location
+        clarification: Use the seller's location (sellers.seller_state / seller_city).
+
+  - name: sales_measure
+    triggers: [sales, sold, selling, seller performance]
+    resolved_by: [revenue, value, amount, money, reais, brl, units, quantity, number, count,
+                  how many, items, orders]
+    question: Should sales be measured in money or in units?
+    options:
+      - label: Revenue (money)
+        clarification: Measure sales as revenue, as defined in the glossary.
+      - label: Units sold
+        clarification: Measure sales as the number of items sold (count of order_items rows).
+      - label: Number of orders
+        clarification: Measure sales as the number of distinct orders.
+
+  - name: ranking_metric
+    triggers: [best, worst, top, bottom, leading, biggest, most successful, best performing,
+               worst performing, performance]
+    resolved_by: [revenue, sales, sold, orders, order, items, units, rating, score, review,
+                  freight, delivery, late, delayed, count, number, many, value, payment,
+                  price, expensive, cheap, aov, average order value, spend, spent,
+                  installments, by customer, by seller, by product]
+    question: Ranked by which measure?
+    options:
+      - label: Revenue
+        clarification: Rank by revenue, as defined in the glossary.
+      - label: Number of orders
+        clarification: Rank by the number of distinct orders.
+      - label: Average review score
+        clarification: Rank by average review score (only groups with at least 30 reviews).

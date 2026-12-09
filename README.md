@@ -3,8 +3,8 @@
 An AI data analyst for the Olist Brazilian e-commerce database (SQLite). Ask a business
 question in plain English and get a short narrative, a chart, the SQL and the data.
 
-> Status: **M1**: a LangGraph agent answers simple questions end to end from the CLI.
-> Repair, clarification, insights, evaluation, API/UI and deployment come later.
+> Status: **M2**: the agent repairs failed SQL, checks empty results and asks clarifying
+> questions. Insights, charts, evaluation, API/UI and deployment come later.
 
 ## Setup (Windows / PowerShell)
 
@@ -34,9 +34,24 @@ querywise -v "Average review score by seller state"   # also shows tables, terms
 querywise                                              # interactive mode
 ```
 
-How it works (M1): **link schema** (glossary + foreign keys pick the tables) ->
-**generate SQL** (LLM, with only those tables and the matching business definitions) ->
-**guard** -> **execute** (read-only) -> **respond**. Business definitions live in
+How it works:
+
+```
+link schema -> clarify? (ambiguous: ask, e.g. "customer or seller state?")
+            -> generate SQL -> guard -> execute -> check result -> respond
+                                 \________\__________\--> repair (max 3 rounds)
+```
+
+- **Link schema**: glossary terms and foreign keys pick the tables. Only those are sent
+  to the LLM, with the matching business definitions.
+- **Guard and execute**: see the safety model below.
+- **Repair**: guard rejections, SQLite errors, timeouts and bad filter values go back to
+  the LLM with the full attempt history.
+- **Check result**: an empty result, or an aggregate that comes back empty or zero, is
+  checked against the real filter values. A missing value such as `'Beauty'` instead
+  of `'health_beauty'` is repaired. Otherwise "no matching records" is a valid answer.
+
+Business definitions and clarification rules live in
 [`src/querywise/semantic/glossary.yaml`](src/querywise/semantic/glossary.yaml).
 
 ## Tests and lint
