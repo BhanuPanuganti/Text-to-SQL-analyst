@@ -45,15 +45,18 @@ ORDER BY revenue DESC
 
 
 def test_happy_path_answers_with_sql_and_rows(settings) -> None:
-    fake = FakeLLM([REVENUE_SQL])
+    narration = "Computers accessories led with R$118.70, about 66% of the total."
+    fake = FakeLLM([REVENUE_SQL, narration])
     resp = _run(settings, fake, "Revenue by product category")
 
     assert resp.status == "ok", resp.error
     assert resp.columns == ["category", "revenue"]
     assert resp.rows == [("computers_accessories", 118.7), ("health_beauty", 59.98)]
     assert resp.sql.endswith("LIMIT 1000")  # guard added the limit
-    assert resp.answer == "Found 2 rows."
-    assert [c["step"] for c in resp.llm_calls] == ["generate_sql"]
+    assert resp.answer == narration
+    assert resp.number_check["outcome"] == "passed"
+    assert resp.chart["kind"] == "bar" and resp.chart_json
+    assert [c["step"] for c in resp.llm_calls] == ["generate_sql", "narrate"]
     assert set(resp.linked_tables) >= {"orders", "order_items", "products"}
 
 
@@ -207,7 +210,8 @@ def test_truncation_is_flagged(settings) -> None:
     graph = build_graph(type(deps)(**{**deps.__dict__, "max_rows": 2}))
     resp = ask(graph, "All orders")
     assert resp.truncated and len(resp.rows) == 2
-    assert "there may be more" in resp.answer
+    assert any("only the first 2 rows" in c for c in resp.caveats)
+    assert "only the first 2 rows" in resp.answer  # template fallback names the caveat
 
 
 def test_explicit_small_limit_is_not_flagged_as_truncated(settings) -> None:
@@ -223,8 +227,9 @@ def test_cli_renders_answer(settings, monkeypatch, capsys) -> None:
     monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: FakeLLM([REVENUE_SQL]))
     assert cli.main(["-v", "Revenue by product category"]) == 0
     out = capsys.readouterr().out
-    assert "Found 2 rows." in out and "computers_accessories" in out
+    assert "Here is what the data shows" in out and "computers_accessories" in out
     assert "generate_sql via fake/fake" in out
+    assert "numbers: fallback" in out and "chart  : bar" in out
 
 
 def test_cli_setup_error_without_keys(settings, monkeypatch, capsys) -> None:

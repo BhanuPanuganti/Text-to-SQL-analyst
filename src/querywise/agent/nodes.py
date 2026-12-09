@@ -1,18 +1,24 @@
 """Graph nodes. Each one is a thin adapter: read state, call a pure function, return
-the keys it changes. The real logic lives in db/, sql/ and semantic/.
+the keys it changes. The real logic lives in db/, sql/, semantic/ and analysis/.
 
 Every node has the signature ``(state, deps) -> dict``; ``graph.py`` binds ``deps``.
 """
 
 from __future__ import annotations
 
+import pandas as pd
+import sqlglot
 from langgraph.types import interrupt
 
 from querywise.agent.prompts import load_prompt
-from querywise.agent.state import AgentDeps, AgentState, Attempt, LLMCall
+from querywise.agent.state import TURN_RESET, AgentDeps, AgentState, Attempt, LLMCall, Turn
+from querywise.analysis.charts import choose_chart, render_chart
+from querywise.analysis.insights import compute_insights
+from querywise.analysis.number_check import check_numbers
 from querywise.db.connection import connect_readonly
 from querywise.db.executor import QueryError, execute_query
 from querywise.llm.client import LLMError, LLMResponse
+from querywise.semantic.followup import looks_like_followup
 from querywise.semantic.linking import EXCLUDED_FROM_FALLBACK, link_schema
 from querywise.sql.extract import extract_sql
 from querywise.sql.guard import guard_sql
@@ -47,6 +53,41 @@ def _failure(stage, failed_sql: str | None, error: str, **extra) -> dict:
 
 
 # ------------------------------------------------------------------------ understanding
+
+
+def start_turn_node(state: AgentState, deps: AgentDeps) -> dict:
+    """Clear the previous turn's per-turn values (the conversation history stays)."""
+    return dict(TURN_RESET)
+
+
+def _render_history(turns: list[Turn]) -> str:
+    blocks = []
+    for i, turn in enumerate(turns, 1):
+        preview = "\n".join(" | ".join(map(str, row)) for row in turn["preview"])
+        blocks.append(
+            f"### Turn {i}\nQuestion: {turn['question']}\nSQL: {turn['sql'] or '(none)'}\n"
+            f"Result columns: {', '.join(turn['columns']) or '(none)'}\n"
+            f"First rows:\n{preview or '(none)'}"
+        )
+    return "\n\n".join(blocks)
+
+
+def resolve_followup_node(state: AgentState, deps: AgentDeps) -> dict:
+    """Rewrite a follow-up ("what about 2017?") into a standalone question."""
+    history = state.get("history", [])[-deps.history_turns :]
+    message = state["question"]
+    if not history or not looks_like_followup(message):
+        return {}
+    user = load_prompt("followup_user").format(history=_render_history(history), message=message)
+    try:
+        resp = deps.llm.complete(load_prompt("followup_system"), user, max_tokens=1024)
+    except LLMError:
+        return {}  # not fatal: carry on with the message as typed
+    rewritten = " ".join(resp.text.strip().strip('"').split())
+    update: dict = {"llm_calls": [_llm_call("resolve_followup", resp)]}
+    if rewritten and rewritten != message:
+        update |= {"question": rewritten, "interpreted_question": rewritten}
+    return update
 
 
 def link_schema_node(state: AgentState, deps: AgentDeps) -> dict:
@@ -207,18 +248,125 @@ def check_result_node(state: AgentState, deps: AgentDeps) -> dict:
     return _failure("empty_check", state["sql"], error)
 
 
+# -------------------------------------------------------------- insights and narration
+
+
+def _has_own_limit(sql: str | None, limit_enforced: bool) -> bool:
+    """True when the query's own LIMIT (not the guard's row cap) cut the result."""
+    if not sql or limit_enforced:
+        return False
+    try:
+        tree = sqlglot.parse_one(sql, read="sqlite")
+    except sqlglot.errors.ParseError:
+        return False
+    return tree.args.get("limit") is not None
+
+
+def analyze_node(state: AgentState, deps: AgentDeps) -> dict:
+    """pandas computes every fact; the LLM only words them later."""
+    df = pd.DataFrame(state.get("rows", []), columns=state.get("columns", []))
+    insights = compute_insights(
+        df,
+        truncated=state.get("truncated", False),
+        limited=_has_own_limit(state.get("sql"), state.get("limit_enforced", False)),
+    )
+    return {
+        "facts": [
+            {"kind": f.kind, "text": f.text, "numbers": [float(n) for n in f.numbers]}
+            for f in insights.facts
+        ],
+        "caveats": list(insights.caveats),
+        "allowed_numbers": [float(n) for n in insights.allowed_numbers()],
+    }
+
+
+def _facts_text(state: AgentState) -> str:
+    lines = [f"- {f['text']}" for f in state.get("facts", [])]
+    lines += [f"- Caveat: {c}" for c in state.get("caveats", [])]
+    return "\n".join(lines)
+
+
+def fallback_narrative(state: AgentState) -> str:
+    """Grounded by construction: the facts themselves, lightly joined."""
+    facts = [f["text"] for f in state.get("facts", [])][:4]
+    text = "Here is what the data shows: " + "; ".join(facts) + "."
+    if state.get("caveats"):
+        text += " Note: " + state["caveats"][0] + "."
+    return text
+
+
+def narrate_node(state: AgentState, deps: AgentDeps) -> dict:
+    attempt = state.get("narrate_attempts", 0) + 1
+    user = load_prompt("narrate_user").format(question=state["question"], facts=_facts_text(state))
+    check = state.get("number_check") or {}
+    if attempt > 1 and check.get("unsupported"):
+        user += load_prompt("narrate_retry").format(unsupported=", ".join(check["unsupported"]))
+    try:
+        resp = deps.llm.complete(load_prompt("narrate_system"), user, temperature=0.2)
+    except LLMError:
+        return {"narrative": None, "narrate_attempts": attempt}
+    return {
+        "narrative": resp.text.strip(),
+        "narrate_attempts": attempt,
+        "llm_calls": [_llm_call("narrate", resp)],
+    }
+
+
+def verify_numbers_node(state: AgentState, deps: AgentDeps) -> dict:
+    """Every number in the prose must be backed by a fact; else retry once, then fall
+    back to the facts themselves."""
+    narrative = state.get("narrative")
+    attempts = state.get("narrate_attempts", 1)
+    if not narrative:  # LLM unavailable: use the grounded template
+        return {
+            "narrative": fallback_narrative(state),
+            "number_check": {"outcome": "fallback", "unsupported": [], "checked": 0},
+        }
+    texts = [f["text"] for f in state.get("facts", [])] + state.get("caveats", [])
+    question = f"{state.get('original_question', '')} {state.get('question', '')}"
+    result = check_numbers(narrative, state.get("allowed_numbers", []), texts, question)
+    if result.passed:
+        outcome = "passed" if attempts == 1 else "passed_after_retry"
+        return {"number_check": {"outcome": outcome, "unsupported": [], "checked": result.checked}}
+    check = {
+        "outcome": "failed",
+        "unsupported": list(result.unsupported),
+        "checked": result.checked,
+    }
+    if attempts < 2:
+        return {"number_check": check}  # router sends it back to narrate once
+    return {
+        "narrative": fallback_narrative(state),
+        "number_check": {**check, "outcome": "fallback"},
+    }
+
+
+def choose_chart_node(state: AgentState, deps: AgentDeps) -> dict:
+    df = pd.DataFrame(state.get("rows", []), columns=state.get("columns", []))
+    spec = choose_chart(df)
+    figure = render_chart(df, spec)
+    return {"chart": spec.to_dict(), "chart_json": figure.to_json() if figure else None}
+
+
 def respond_node(state: AgentState, deps: AgentDeps) -> dict:
-    """Plain summary. LLM narration of computed insights comes in M3."""
+    """Final answer, and record the turn so follow-up questions can refer back to it."""
     status = state.get("status", "error")
     if status == "error":
         tried = state.get("repair_count", 0)
         after = f" after {tried} repair attempt{'s' if tried != 1 else ''}" if tried else ""
-        return {"answer": f"Sorry, I couldn't answer that{after}. {state.get('error', '')}"}
-    if status == "empty":
-        return {
-            "answer": "No matching records. The query ran and every filter value exists in "
+        answer = f"Sorry, I couldn't answer that{after}. {state.get('error', '')}"
+    elif status == "empty":
+        answer = (
+            "No matching records. The query ran and every filter value exists in "
             "the data, so this looks like a genuine empty result."
-        }
-    n = len(state.get("rows", []))
-    more = f" (showing the first {n}; there may be more)" if state.get("truncated") else ""
-    return {"answer": f"Found {n} row{'s' if n != 1 else ''}{more}."}
+        )
+    else:
+        answer = state.get("narrative") or fallback_narrative(state)
+    turn = Turn(
+        question=state.get("question", ""),
+        sql=state.get("sql"),
+        columns=list(state.get("columns", [])),
+        preview=[list(r) for r in state.get("rows", [])[:5]],
+        answer=answer,
+    )
+    return {"answer": answer, "history": [turn]}

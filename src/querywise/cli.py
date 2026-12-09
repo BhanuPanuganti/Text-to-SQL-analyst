@@ -3,6 +3,10 @@
 querywise "Top 5 product categories by revenue last quarter"
 querywise            # interactive: ask questions until an empty line / Ctrl+C
 querywise -v "..."   # also show tables, glossary terms, repair attempts and LLM usage
+querywise --chart out.html "..."   # also save the chart as an interactive HTML file
+
+In interactive mode the questions form one conversation, so follow-ups work:
+"revenue by month in 2018" then "what about 2017?". Type /new to start over.
 
 If a question is ambiguous, the CLI shows the clarifying question with numbered options;
 answer with a number, an option name, or your own words.
@@ -12,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 import pandas as pd
 
@@ -30,7 +35,12 @@ def render_clarification(resp: AgentResponse) -> str:
 
 
 def render(resp: AgentResponse, verbose: bool = False) -> str:
-    lines = [f"\n{resp.answer}"]
+    lines = []
+    if resp.interpreted_question:
+        lines.append(f"\n(understood as: {resp.interpreted_question})")
+    lines.append(f"\n{resp.answer}")
+    for caveat in resp.caveats:
+        lines.append(f"  ! {caveat}")
     if resp.sql:
         lines += ["", "SQL:", resp.sql]
     if resp.columns and resp.status != "error":
@@ -46,6 +56,12 @@ def render(resp: AgentResponse, verbose: bool = False) -> str:
             f"tables : {', '.join(resp.linked_tables)}",
             f"terms  : {', '.join(resp.glossary_terms) or '-'}",
         ]
+        if resp.chart:
+            lines.append(f"chart  : {resp.chart['kind']} {resp.chart.get('title') or ''}".rstrip())
+        if resp.number_check:
+            check = resp.number_check
+            bad = f" unsupported={check['unsupported']}" if check.get("unsupported") else ""
+            lines.append(f"numbers: {check['outcome']} ({check['checked']} checked){bad}")
         for i, attempt in enumerate(resp.attempts, 1):
             lines.append(f"failed : #{i} at {attempt['stage']}: {attempt['error'][:300]}")
             if attempt["sql"]:
@@ -63,9 +79,22 @@ def render(resp: AgentResponse, verbose: bool = False) -> str:
     return "\n".join(lines)
 
 
-def run_question(graph, question: str, verbose: bool) -> AgentResponse:
+def save_chart(resp: AgentResponse, path: Path) -> str:
+    """Write the chart as a standalone HTML page (Plotly JS from its CDN)."""
+    if not resp.chart_json:
+        kind = resp.chart["kind"] if resp.chart else "none"
+        return f"(no chart for this result: {kind})"
+    import plotly.io as pio
+
+    pio.from_json(resp.chart_json).write_html(path, include_plotlyjs="cdn")
+    return f"chart saved to {path}"
+
+
+def run_question(
+    graph, question: str, verbose: bool, thread_id: str | None = None
+) -> AgentResponse:
     """Ask, handling any clarifying questions interactively."""
-    resp = ask(graph, question)
+    resp = ask(graph, question, thread_id=thread_id)
     while resp.status == "needs_clarification":
         print(render_clarification(resp))
         try:
@@ -84,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="querywise", description="Ask the Olist database.")
     parser.add_argument("question", nargs="*", help="question (omit for interactive mode)")
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--chart", type=Path, metavar="FILE.html", help="save the chart here")
     args = parser.parse_args(argv)
 
     try:
@@ -94,9 +124,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.question:
         resp = run_question(graph, " ".join(args.question), args.verbose)
+        if args.chart:
+            print(save_chart(resp, args.chart))
         return 2 if resp.status == "error" else 0
 
-    print("Ask a question about the Olist data (empty line to quit).")
+    print("Ask a question about the Olist data (empty line to quit, /new to start over).")
+    thread_id: str | None = None
     while True:
         try:
             question = input("\n> ").strip()
@@ -104,7 +137,14 @@ def main(argv: list[str] | None = None) -> int:
             break
         if not question:
             break
-        run_question(graph, question, args.verbose)
+        if question == "/new":
+            thread_id = None
+            print("New conversation.")
+            continue
+        resp = run_question(graph, question, args.verbose, thread_id)
+        thread_id = resp.thread_id  # keep the conversation going for follow-ups
+        if args.chart:
+            print(save_chart(resp, args.chart))
     return 0
 
 

@@ -1,17 +1,18 @@
 """Wire the nodes into a LangGraph state machine.
 
-M2 flow (insights, narration and follow-ups are added in M3):
+    start_turn -> resolve_followup -> link_schema -> clarify --(ambiguous: pause,
+                                                       |        ask, resume)--> link_schema
+            generate_sql -> guard -> execute -> check_result -> analyze
+                  |           |         |            |            |
+                  +-----------+---------+------------+--> repair (<= max_repairs) -> guard
+                                                              |
+              narrate -> verify_numbers --(bad number, once)--> narrate
+                               |
+                         choose_chart -> respond
 
-    link_schema -> clarify --(ambiguous: pause, ask, resume)--> link_schema
-                      |
-                generate_sql -> guard -> execute -> check_result -> respond
-                      |           |          |            |
-                      +-----------+----------+------------+--> repair -> guard ...
-                                    (failure, at most ``max_repairs`` rounds)
-
-A checkpointer stores the state of every run under a ``thread_id``. That is what lets
-the graph pause for a clarification and resume later (and, in M3, remember the previous
-turn for follow-up questions).
+A checkpointer stores the state of every run under a ``thread_id``. That lets the graph
+pause for a clarification and resume later, and lets follow-up questions in the same
+thread see the previous turns (``history``).
 """
 
 from __future__ import annotations
@@ -60,7 +61,16 @@ def _route_after_execute(state: AgentState, deps: AgentDeps) -> str:
 
 
 def _route_after_check(state: AgentState, deps: AgentDeps) -> str:
-    return _route_failure(state, deps) if state.get("status") == "error" else "respond"
+    return _route_failure(state, deps) if state.get("status") == "error" else "analyze"
+
+
+def _route_after_analyze(state: AgentState) -> str:
+    return "narrate" if state.get("status") == "ok" else "choose_chart"
+
+
+def _route_after_verify(state: AgentState) -> str:
+    check = state.get("number_check") or {}
+    return "narrate" if check.get("outcome") == "failed" else "choose_chart"
 
 
 def build_graph(deps: AgentDeps, checkpointer=None):
@@ -71,6 +81,8 @@ def build_graph(deps: AgentDeps, checkpointer=None):
     """
     g = StateGraph(AgentState)
     for name, fn in [
+        ("start_turn", nodes.start_turn_node),
+        ("resolve_followup", nodes.resolve_followup_node),
         ("link_schema", nodes.link_schema_node),
         ("clarify", nodes.clarify_node),
         ("generate_sql", nodes.generate_sql_node),
@@ -78,11 +90,17 @@ def build_graph(deps: AgentDeps, checkpointer=None):
         ("guard", nodes.guard_node),
         ("execute", nodes.execute_node),
         ("check_result", nodes.check_result_node),
+        ("analyze", nodes.analyze_node),
+        ("narrate", nodes.narrate_node),
+        ("verify_numbers", nodes.verify_numbers_node),
+        ("choose_chart", nodes.choose_chart_node),
         ("respond", nodes.respond_node),
     ]:
         g.add_node(name, partial(fn, deps=deps))
 
-    g.add_edge(START, "link_schema")
+    g.add_edge(START, "start_turn")
+    g.add_edge("start_turn", "resolve_followup")
+    g.add_edge("resolve_followup", "link_schema")
     g.add_edge("link_schema", "clarify")
     g.add_conditional_edges("clarify", _route_after_clarify, ["link_schema", "generate_sql"])
     draft_targets = ["guard", "repair", "respond"]
@@ -97,8 +115,12 @@ def build_graph(deps: AgentDeps, checkpointer=None):
         ["check_result", "repair", "respond"],
     )
     g.add_conditional_edges(
-        "check_result", partial(_route_after_check, deps=deps), ["respond", "repair"]
+        "check_result", partial(_route_after_check, deps=deps), ["analyze", "repair", "respond"]
     )
+    g.add_conditional_edges("analyze", _route_after_analyze, ["narrate", "choose_chart"])
+    g.add_edge("narrate", "verify_numbers")
+    g.add_conditional_edges("verify_numbers", _route_after_verify, ["narrate", "choose_chart"])
+    g.add_edge("choose_chart", "respond")
     g.add_edge("respond", END)
     return g.compile(checkpointer=checkpointer or InMemorySaver())
 
@@ -143,6 +165,12 @@ class AgentResponse:
     # Set when status == "needs_clarification": {"ambiguity", "question", "options"}
     clarification: dict[str, Any] | None = None
     clarified_question: str | None = None  # question + clarifications, if any
+    interpreted_question: str | None = None  # a follow-up rewritten as a standalone question
+    facts: list[dict[str, Any]] = field(default_factory=list)
+    caveats: list[str] = field(default_factory=list)
+    number_check: dict[str, Any] | None = None  # {"outcome", "unsupported", "checked"}
+    chart: dict[str, Any] | None = None  # ChartSpec: kind, x, y, series, title, note
+    chart_json: str | None = None  # Plotly figure JSON (None for kpi/table/none)
     linked_tables: list[str] = field(default_factory=list)
     glossary_terms: list[str] = field(default_factory=list)
     attempts: list[Attempt] = field(default_factory=list)
@@ -169,6 +197,12 @@ def _to_response(state: dict, thread_id: str, start: float) -> AgentResponse:
         error=state.get("error"),
         clarification=clarification,
         clarified_question=asked if asked != question else None,
+        interpreted_question=state.get("interpreted_question"),
+        facts=state.get("facts", []),
+        caveats=state.get("caveats", []),
+        number_check=state.get("number_check"),
+        chart=state.get("chart"),
+        chart_json=state.get("chart_json"),
         linked_tables=state.get("linked_tables", []),
         glossary_terms=state.get("glossary_terms", []),
         attempts=state.get("attempts", []),
@@ -179,14 +213,17 @@ def _to_response(state: dict, thread_id: str, start: float) -> AgentResponse:
 
 
 def ask(graph, question: str, thread_id: str | None = None) -> AgentResponse:
-    """Run one question. May come back with ``status == "needs_clarification"``;
-    then call ``answer_clarification`` with the same ``thread_id``."""
+    """Run one question.
+
+    Pass the ``thread_id`` of an earlier response to continue that conversation:
+    follow-ups ("what about 2017?") are then rewritten using the previous turns.
+    May come back with ``status == "needs_clarification"``; then call
+    ``answer_clarification`` with the same ``thread_id``.
+    """
     thread_id = thread_id or uuid.uuid4().hex
     config = {"configurable": {"thread_id": thread_id}}
     start = time.perf_counter()
-    state = graph.invoke(
-        {"original_question": question, "question": question, "llm_calls": []}, config
-    )
+    state = graph.invoke({"original_question": question, "question": question}, config)
     return _to_response(state, thread_id, start)
 
 

@@ -3,8 +3,8 @@
 An AI data analyst for the Olist Brazilian e-commerce database (SQLite). Ask a business
 question in plain English and get a short narrative, a chart, the SQL and the data.
 
-> Status: **M2**: the agent repairs failed SQL, checks empty results and asks clarifying
-> questions. Insights, charts, evaluation, API/UI and deployment come later.
+> Status: **M3**: answers come with a narrative grounded in computed facts, a chart and
+> caveats, and follow-up questions work. Evaluation, API/UI and deployment come later.
 
 ## Setup (Windows / PowerShell)
 
@@ -31,16 +31,25 @@ Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and/or `GROQ_API_KEY`. Th
 ```powershell
 querywise "Top 5 product categories by revenue"
 querywise -v "Average review score by seller state"   # also shows tables, terms, tokens
-querywise                                              # interactive mode
+querywise --chart chart.html "Monthly orders in 2017"  # also save the chart
+querywise                                              # interactive mode, with follow-ups
 ```
+
+In interactive mode, questions form one conversation: ask "Revenue by month in 2018",
+then "what about 2017?". Type `/new` to start a fresh conversation.
 
 How it works:
 
 ```
-link schema -> clarify? (ambiguous: ask, e.g. "customer or seller state?")
-            -> generate SQL -> guard -> execute -> check result -> respond
-                                 \________\__________\--> repair (max 3 rounds)
+follow-up? -> link schema -> clarify? (ambiguous: ask, e.g. "customer or seller state?")
+  -> generate SQL -> guard -> execute -> check result -> analyze -> narrate -> verify numbers
+                       \________\__________\--> repair (max 3)     (retry once) <-/   |
+                                                                       chart -> respond
 ```
+
+- **Follow-up**: in a conversation, a message that looks like a follow-up ("only SP?",
+  "what about 2017?") is rewritten by the LLM into a standalone question, using the
+  previous turns' questions, SQL and first rows. The CLI shows the rewritten question.
 
 - **Link schema**: glossary terms and foreign keys pick the tables. Only those are sent
   to the LLM, with the matching business definitions.
@@ -50,6 +59,17 @@ link schema -> clarify? (ambiguous: ask, e.g. "customer or seller state?")
 - **Check result**: an empty result, or an aggregate that comes back empty or zero, is
   checked against the real filter values. A missing value such as `'Beauty'` instead
   of `'health_beauty'` is repaired. Otherwise "no matching records" is a valid answer.
+- **Analyze**: pandas computes the facts: totals, shares, top/bottom, trends, peaks,
+  outliers, plus caveats such as small groups behind an average, an incomplete last
+  month, a top-N limit or a truncated result.
+- **Narrate and verify numbers**: the LLM words the facts in 2 to 4 sentences. Every
+  number in its text must match a computed fact at the precision written ("about 26%"
+  matches 25.9%). If one doesn't, the narrator retries once with feedback. If it fails
+  again, or the LLM is unavailable, the answer falls back to the facts themselves.
+- **Chart**: picked by rules, not by the LLM: one number gives a stat, not a chart; time
+  gives a line; categories give ranked horizontal bars; two measures give a scatter;
+  anything else stays a table. Charts use [Plotly](https://plotly.com/python/), so they
+  are interactive in a browser and in Streamlit later.
 
 Business definitions and clarification rules live in
 [`src/querywise/semantic/glossary.yaml`](src/querywise/semantic/glossary.yaml).
