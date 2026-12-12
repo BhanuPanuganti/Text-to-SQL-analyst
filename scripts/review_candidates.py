@@ -107,7 +107,11 @@ def main() -> int:
                 split = assign_split(item.id)
                 note = f"reviewed {date.today().isoformat()}"
                 item = item.model_copy(
-                    update={"reviewed": True, "notes": f"{item.notes}; {note}".strip("; ")}
+                    update={
+                        "reviewed": True,
+                        "reviewed_by": "human",
+                        "notes": f"{item.notes}; {note}".strip("; "),
+                    }
                 )
                 splits[split].append(item)
                 save_items(splits[split], OLIST / f"{split}.jsonl")

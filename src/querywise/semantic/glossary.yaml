@@ -31,6 +31,17 @@ terms:
       Count orders with COUNT(DISTINCT orders.order_id). order_items has one row per item,
       so counting its rows counts items, not orders.
 
+  - name: order status scope
+    synonyms: [order, purchase, customer, buyer, seller, vendor, item, unit, product, price,
+               payment, paid, installment, voucher, boleto, credit card, debit card, review,
+               rating, freight, sales, sold, selling]
+    tables: []  # only adds a rule; the entity's own term brings in the tables
+    definition: >-
+      Counts, sums and averages of orders, customers, sellers, items, payments, freight and
+      reviews include every order_status, unless the question says delivered (or names
+      another status). Revenue, AOV, late delivery and delivery time always use delivered
+      orders only, as defined in their own terms.
+
   - name: delivered order
     synonyms: [delivered, fulfilled, completed]
     tables: [orders]

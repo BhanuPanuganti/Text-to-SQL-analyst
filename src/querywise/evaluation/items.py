@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
@@ -13,7 +14,7 @@ Difficulty = Literal["easy", "medium", "hard"]
 
 
 class EvalItem(BaseModel):
-    """One benchmark question with its hand-checked gold SQL.
+    """One benchmark question with its gold SQL; ``reviewed_by`` says who checked it.
 
     ``expected_clarification`` is the reply to give when the agent asks a clarifying
     question (an option label such as "seller"); ``gold_sql`` answers the question
@@ -29,6 +30,7 @@ class EvalItem(BaseModel):
     expected_clarification: str | None = None
     empty_expected: bool = False
     reviewed: bool = False
+    reviewed_by: Literal["human", "llm"] | None = None
     notes: str = ""
     db_id: str | None = None  # BIRD: which database; None means Olist
     evidence: str | None = None  # BIRD: the hint shipped with the question
@@ -38,6 +40,13 @@ class EvalItem(BaseModel):
         if self.ambiguous and not self.expected_clarification:
             raise ValueError(f"{self.id}: ambiguous items need expected_clarification")
         return self
+
+
+def describe_review(items: Iterable[EvalItem]) -> str:
+    """Who checked the gold answers, e.g. "1 by a person, 106 by an LLM" (for reports)."""
+    names = {"human": "by a person", "llm": "by an LLM", None: "reviewer not recorded"}
+    counts = Counter(i.reviewed_by for i in items)
+    return ", ".join(f"{counts[k]} {names[k]}" for k in names if counts[k])
 
 
 def load_items(path: Path, *, reviewed_only: bool = False) -> list[EvalItem]:

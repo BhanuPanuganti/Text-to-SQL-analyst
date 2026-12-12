@@ -147,30 +147,45 @@ class GroqClient:
 _TRANSIENT = re.compile(
     r"429|503|rate.?limit|resource.?exhausted|unavailable|overloaded|high demand", re.IGNORECASE
 )
-_RETRY_IN = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s|retryDelay\W+(\d+(?:\.\d+)?)s")
+_RETRY_IN = re.compile(
+    r"(?:try again|retry) in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s|retryDelay\W+(\d+(?:\.\d+)?)s"
+)
+# "Request too large" (Groq 413) also says "rate_limit_exceeded", but waiting never helps.
+_TOO_LARGE = re.compile(r"\b413\b|request too large|reduce your message size", re.IGNORECASE)
+_ACCOUNT_ID = re.compile(r"\b(org|proj|project)[_-][A-Za-z0-9]{6,}")
 DEFAULT_WAIT_S = 10.0
-MAX_WAIT_S = 60.0
+MAX_WAIT_S = 60.0  # longer waits (daily quotas) put the provider on cooldown instead
+MAX_ERROR_CHARS = 300
 
 
 def transient_wait(exc: BaseException) -> float | None:
-    """Seconds to wait before retrying, if ``exc`` is a rate limit or overload; else None."""
+    """Seconds the provider asks us to wait, for a rate limit or overload; else None."""
     text = f"{type(exc).__name__}: {exc}"
-    if not _TRANSIENT.search(text):
+    if _TOO_LARGE.search(text) or not _TRANSIENT.search(text):
         return None
     m = _RETRY_IN.search(text)
     if not m:
         return DEFAULT_WAIT_S
-    minutes, secs, retry_delay = m.groups()
-    seconds = float(retry_delay) if retry_delay else int(minutes or 0) * 60 + float(secs)
-    return min(seconds + 0.5, MAX_WAIT_S)
+    hours, minutes, secs, retry_delay = m.groups()
+    if retry_delay:
+        return float(retry_delay) + 0.5
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(secs) + 0.5
+
+
+def brief_error(exc: BaseException) -> str:
+    """One line, account ids removed, cut short: safe to print and to store in reports."""
+    text = " ".join(f"{type(exc).__name__}: {exc}".split())
+    text = _ACCOUNT_ID.sub(r"\1_<redacted>", text)
+    return text if len(text) <= MAX_ERROR_CHARS else text[: MAX_ERROR_CHARS - 3] + "..."
 
 
 class FallbackClient:
     """Try each client in order; return the first answer.
 
-    Failover is immediate. Only when every provider failed with a temporary error
-    (rate limit, overload) does it wait as long as the providers asked (at most
-    ``MAX_WAIT_S``) and try them all again, up to ``rate_limit_retries`` times.
+    Failover is immediate. When every provider still in play failed with a temporary
+    error (rate limit, overload), it waits as long as they asked and tries them again,
+    up to ``rate_limit_retries`` times. A provider that asks for more than
+    ``MAX_WAIT_S`` (a daily quota) is skipped until then, across calls.
     """
 
     name = "fallback"
@@ -180,37 +195,62 @@ class FallbackClient:
         clients: Sequence[LLMClient],
         rate_limit_retries: int = 3,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not clients:
             raise ValueError("FallbackClient needs at least one client")
         self.clients = list(clients)
         self.rate_limit_retries = rate_limit_retries
         self._sleep = sleep
+        self._clock = clock
+        self._cooldown_until: dict[str, float] = {}
 
     def complete(
         self, system: str, prompt: str, *, temperature: float = 0.0, max_tokens: int = 2048
     ) -> LLMResponse:
         errors: list[str] = []
+        now = self._clock()
+        active = []
+        for client in self.clients:
+            until = self._cooldown_until.get(client.name, 0.0)
+            if until > now:
+                errors.append(f"{client.name}: skipped, quota resets in {_hms(until - now)}")
+            else:
+                active.append(client)
         for round_no in range(self.rate_limit_retries + 1):
-            waits: list[float | None] = []
-            for client in self.clients:
+            waits: list[float] = []
+            still_active = []
+            for client in active:
                 try:
                     resp = client.complete(
                         system, prompt, temperature=temperature, max_tokens=max_tokens
                     )
                 except Exception as exc:  # any provider failure -> try the next one
-                    errors.append(f"{client.name}: {type(exc).__name__}: {exc}")
-                    waits.append(transient_wait(exc))
+                    errors.append(f"{client.name}: {brief_error(exc)}")
+                    wait = transient_wait(exc)
+                    if wait is None:
+                        continue  # permanent for this request (bad key, too large)
+                    if wait > MAX_WAIT_S:
+                        self._cooldown_until[client.name] = self._clock() + wait
+                        continue
+                    waits.append(wait)
+                    still_active.append(client)
                     continue
                 if errors:
                     resp = LLMResponse(**{**resp.__dict__, "fallback_errors": tuple(errors)})
                 return resp
-            if None in waits or round_no == self.rate_limit_retries:
-                break  # a permanent error (bad key, bad request), or out of retries
-            wait = min(w for w in waits if w is not None)
-            errors.append(f"(all providers busy: waited {wait:.1f}s, then retried)")
+            active = still_active
+            if not active or round_no == self.rate_limit_retries:
+                break
+            wait = min(waits)
+            errors.append(f"(rate-limited: waited {wait:.1f}s, then retried)")
             self._sleep(wait)
         raise LLMError("All LLM providers failed:\n  " + "\n  ".join(errors))
+
+
+def _hms(seconds: float) -> str:
+    h, rest = divmod(int(seconds), 3600)
+    return f"{h}h{rest // 60:02d}m" if h else f"{rest // 60}m{rest % 60:02d}s"
 
 
 def build_client(settings: Settings) -> FallbackClient:

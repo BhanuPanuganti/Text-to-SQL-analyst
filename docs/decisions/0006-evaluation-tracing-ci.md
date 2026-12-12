@@ -11,13 +11,14 @@ deliberate attacks.
 
 ## Decisions
 
-1. **Three suites, never mixed.** Olist (in-domain, hand-reviewed), BIRD mini-dev
+1. **Three suites, never mixed.** Olist (in-domain, LLM-checked), BIRD mini-dev
    (other databases, published gold SQL) and safety (attacks). Each run writes its own
    report under `eval/reports/<run_id>/`.
 2. **The LLM drafts benchmark items; a person accepts them.** Candidates are
    auto-checked first (guard, runtime, ≤1000 rows, no `LIMIT` without `ORDER BY`, and
    empty-answer items must use filter values that exist). Every kept item is then
-   reviewed by hand. Only `reviewed: true` items are scored.
+   reviewed; `reviewed_by` records whether a person or an LLM did it. The plan was a full
+   human review. In practice a person accepted one item and Claude reviewed the other 165. Only `reviewed: true` items are scored.
 3. **dev/test split by a hash of the id**, so the reviewer can't steer it. The
    retrieved few-shot examples come from **dev only**: the exporter refuses test files,
    and the runner refuses to start if a test id is in the example index. On dev, a
@@ -84,7 +85,9 @@ on 3.12 too, so the cap is tested there.
 
 ## Consequences
 
-- The headline accuracy depends on a benchmark the author reviewed. The review rules
+- The headline accuracy depends on gold answers an LLM checked, and mostly drafted too.
+  Recomputing them in pandas catches SQL mistakes, not shared misreadings of a question,
+  so reports print who checked the gold. The review rules
   and the rejected items (`eval/olist/rejected.jsonl`) are published so the reader can
   judge.
 - ~150 items gives wide confidence intervals (±8 points at 50%). Differences of a few

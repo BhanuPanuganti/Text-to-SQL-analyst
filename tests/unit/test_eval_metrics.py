@@ -176,3 +176,15 @@ def test_summarize() -> None:
     assert s["latency_ms"]["p50"] == 200
     assert s["cost_usd"]["per_correct"] == pytest.approx(0.012 / 3)
     assert s["failures"] == {"guard_rejected": 1, "wrong_values": 1}
+
+
+def test_describe_review_says_who_checked_the_gold() -> None:
+    from querywise.evaluation.items import describe_review
+
+    def item(n: int, by: str | None) -> EvalItem:
+        return EvalItem(
+            id=f"q{n}", question="Q?", gold_sql="SELECT 1", difficulty="easy", reviewed_by=by
+        )
+
+    items = [item(1, "human"), item(2, "llm"), item(3, "llm"), item(4, None)]
+    assert describe_review(items) == "1 by a person, 2 by an LLM, 1 reviewer not recorded"

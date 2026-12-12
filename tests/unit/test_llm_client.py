@@ -106,7 +106,9 @@ GROQ_429 = (
     ("exc", "wait"),
     [
         (RuntimeError(GROQ_429), 4.58),
-        (RuntimeError("429 ... Please try again in 1m2.5s."), 60.0),  # capped
+        (RuntimeError("429 ... Please try again in 1m2.5s."), 63.0),
+        (RuntimeError("429 Quota exceeded per day. Please retry in 15h7m33.3s."), 54453.8),
+        (RuntimeError("Error code: 413 - Request too large ... rate_limit_exceeded"), None),
         (RuntimeError("429 RESOURCE_EXHAUSTED {'retryDelay': '17s'}"), 17.5),
         (RuntimeError("503 UNAVAILABLE. This model is experiencing high demand."), 10.0),
         (ValueError("401 invalid api key"), None),
@@ -151,13 +153,47 @@ def test_failover_beats_waiting() -> None:
     assert resp.provider == "gemini" and slept == []
 
 
-def test_permanent_error_is_not_retried() -> None:
+def test_permanent_error_drops_only_that_provider() -> None:
     slept: list[float] = []
-    groq = _Broken("groq", RuntimeError(GROQ_429))
+    groq = _Flaky("groq", RuntimeError(GROQ_429), fails=1)
     gemini = _Broken("gemini", ValueError("401 invalid api key"))
+    resp = FallbackClient([gemini, groq], sleep=slept.append).complete("s", "p")
+    assert resp.provider == "groq" and slept == [pytest.approx(4.58)]
+    assert gemini.calls == 1  # not retried
+
+
+def test_request_too_large_fails_at_once() -> None:
+    slept: list[float] = []
+    groq = _Broken("groq", RuntimeError("Error code: 413 - Request too large; rate_limit_exceeded"))
     with pytest.raises(LLMError):
-        FallbackClient([groq, gemini], sleep=slept.append).complete("s", "p")
+        FallbackClient([groq], sleep=slept.append).complete("s", "p")
     assert slept == [] and groq.calls == 1
+
+
+def test_daily_quota_puts_provider_on_cooldown_across_calls() -> None:
+    now = [0.0]
+    gemini = _Broken("gemini", RuntimeError("429 RESOURCE_EXHAUSTED {'retryDelay': '54453s'}"))
+    client = FallbackClient(
+        [gemini, FakeLLM(["a", "b"], name="groq")], sleep=lambda s: None, clock=lambda: now[0]
+    )
+    assert client.complete("s", "p").provider == "groq"
+    now[0] = 3600.0
+    resp = client.complete("s", "p")
+    assert resp.provider == "groq" and gemini.calls == 1  # skipped on the second call
+    assert any("skipped, quota resets in 14h07m" in e for e in resp.fallback_errors)
+    now[0] = 60_000.0
+    with pytest.raises(LLMError):  # FakeLLM is out of answers; gemini is tried again
+        client.complete("s", "p")
+    assert gemini.calls == 2
+
+
+def test_errors_are_short_and_redacted() -> None:
+    from querywise.llm.client import brief_error
+
+    exc = RuntimeError("Rate limit in organization `org_01abcdefghijk` ... " + "x" * 1000)
+    text = brief_error(exc)
+    assert "org_<redacted>" in text and "01abcdefghijk" not in text
+    assert len(text) <= 300
 
 
 def test_gives_up_after_the_retry_budget() -> None:

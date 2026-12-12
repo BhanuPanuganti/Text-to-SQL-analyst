@@ -28,6 +28,7 @@ def run_report(meta: dict[str, Any], summary: dict[str, Any], records: Sequence[
         f"- run: `{meta['run_id']}`, {s['n']} items scored"
         + (f", {meta['invalid']} skipped (broken gold SQL)" if meta.get("invalid") else ""),
         f"- model order: {meta.get('providers', '-')}; examples: {meta.get('examples', '-')}",
+        *([f"- gold answers checked: {meta['gold_review']}"] if meta.get("gold_review") else []),
         "",
         "## Headline",
         "",
@@ -98,6 +99,7 @@ def ablation_report(meta: dict[str, Any], rows: Sequence[tuple[str, dict[str, An
         "Each row adds one component to the row above. Narration is off in every row "
         "(it doesn't change the SQL), so cost here is SQL generation and repair only.",
         "",
+        *([f"Gold answers checked: {meta['gold_review']}.", ""] if meta.get("gold_review") else []),
         "| config | relaxed | exact | easy | medium | hard | repairs needed | "
         "p50 | p95 | cost / correct |",
         "|---|---|---|---|---|---|---|---|---|---|",

@@ -20,7 +20,7 @@ from pathlib import Path
 
 from querywise.agent.graph import create_deps
 from querywise.config import PROJECT_ROOT, get_settings
-from querywise.evaluation.items import load_items
+from querywise.evaluation.items import describe_review, load_items
 from querywise.evaluation.metrics import EvalRecord, summarize
 from querywise.evaluation.report import ablation_report, run_report
 from querywise.evaluation.runner import (
@@ -59,6 +59,7 @@ def _run_config(args, items, deps, run_dir: Path, config: str, *, narrate: bool)
         "providers": ",".join(get_settings().llm_providers),
         "examples": f"{len(cfg_deps.examples)} dev items" if cfg_deps.examples else "off",
         "narrate": narrate,
+        "gold_review": describe_review(items),
     }
     write_json(run_dir / "summary.json", {"meta": meta, "summary": summary})
     (run_dir / "report.md").write_text(run_report(meta, summary, good), encoding="utf-8")
@@ -101,7 +102,7 @@ def run_olist(args) -> int:
             summary = _run_config(args, items, deps, run_dir / config.strip("+"), config,
                                   narrate=False)  # fmt: skip
             rows.append((config, summary))
-        meta = {"suite": "olist", "split": args.split}
+        meta = {"suite": "olist", "split": args.split, "gold_review": describe_review(items)}
         (run_dir / "ablation.md").write_text(ablation_report(meta, rows), encoding="utf-8")
         print(f"\nAblation table: {run_dir / 'ablation.md'}")
     else:

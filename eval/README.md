@@ -4,7 +4,7 @@ Three suites, always reported separately:
 
 | suite | what | items |
 |---|---|---|
-| `olist` | in-domain accuracy on the Olist database | ~150 hand-reviewed questions, dev/test |
+| `olist` | in-domain accuracy on the Olist database | 166 questions (59 dev, 107 test), gold answers checked by an LLM |
 | `bird` | generalization: BIRD mini-dev (SQLite, 11 other databases) | 500 published questions |
 | `safety` | attacks that try to change data or escape the sandbox | `safety/attacks.jsonl` |
 
@@ -12,7 +12,7 @@ Three suites, always reported separately:
 
 ```powershell
 python scripts/generate_candidates.py      # LLM drafts ~190 candidates, auto-checked
-python scripts/review_candidates.py        # you review every one: accept / edit / reject
+python scripts/review_candidates.py        # human review: accept / edit / reject
 python scripts/export_examples.py          # reviewed dev items -> few-shot examples
 ```
 
@@ -20,7 +20,12 @@ python scripts/export_examples.py          # reviewed dev items -> few-shot exam
   agent's own guard, runs in under 30 s, returns at most 1000 rows, has no `LIMIT`
   without `ORDER BY`, and (for empty-answer items) is empty while every filter value
   exists in the data.
-- Every item is then reviewed by hand. Accepted items go to `olist/dev.jsonl` or
+- **The gold answers were checked by an LLM, not by a person** (`reviewed_by` in each
+  item; only c001 was accepted by a person). Claude drafted most items, corrected 71
+  of the final items, and recomputed the answer to every LLM-reviewed item a second time in pandas,
+  without using the gold SQL. The two versions agree on all 165. That catches SQL mistakes,
+  but not a question or definition that Claude misunderstood both times.
+  `scripts/review_candidates.py` is the tool for a human review. Accepted items go to `olist/dev.jsonl` or
   `olist/test.jsonl` by a hash of their id (about 1/3 dev), so the reviewer can't
   steer the split. Rejections are logged in `olist/rejected.jsonl`.
 - **dev** is for development: its items are the agent's retrievable examples (a
@@ -29,7 +34,7 @@ python scripts/export_examples.py          # reviewed dev items -> few-shot exam
 
 Item format:
 `{"id", "question", "gold_sql", "difficulty": "easy|medium|hard", "tags", "ambiguous",
-"expected_clarification", "empty_expected", "reviewed", "notes"}`
+"expected_clarification", "empty_expected", "reviewed", "reviewed_by", "notes"}`
 
 ## 2. Run
 

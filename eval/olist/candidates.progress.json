@@ -1,0 +1,12 @@
+{
+ "orders and revenue over time: months, quarters, years, growth, peaks": 25,
+ "product categories and products: revenue, units, prices, rankings": 20,
+ "customers and geography: states, cities, repeat customers": 20,
+ "sellers: revenue, volume, geography, number of categories sold": 20,
+ "delivery and logistics: delivery time, late deliveries, freight": 20,
+ "payments: payment types, installments, payment values": 15,
+ "reviews: scores, comments, relation to delivery delays": 15,
+ "hard analytics: window functions, CTEs, running totals, ranks within groups, month-over-month change, cohorts": 20,
+ "ambiguous questions": 20,
+ "questions whose correct answer is empty": 15
+}
