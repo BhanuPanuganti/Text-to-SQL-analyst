@@ -166,3 +166,16 @@ def test_chosen_option_resolves_the_ambiguity(glossary: Glossary) -> None:
 
 def test_plural_y_forms_match(glossary: Glossary) -> None:
     assert "product category" in {t.name for t in glossary.match("revenue by categories")}
+
+
+def test_averages_by_item_level_groups_get_the_once_per_order_rule() -> None:
+    from querywise.config import get_settings
+
+    glossary = load_glossary(get_settings().glossary_path)
+
+    def terms(question: str) -> set[str]:
+        return {t.name for t in glossary.match(question)}
+
+    assert "one row per order" in terms("What is the average delivery time by seller state?")
+    assert "one row per order" in terms("Worst categories? Rank by average review score")
+    assert "one row per order" not in terms("How many orders were placed in 2017?")

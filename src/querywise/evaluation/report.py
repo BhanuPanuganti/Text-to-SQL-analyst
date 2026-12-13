@@ -51,6 +51,8 @@ def run_report(meta: dict[str, Any], summary: dict[str, Any], records: Sequence[
         f"{_pct(s['clarification']['recall'])} |",
         f"| number check pass rate (first try) | {_pct(s['number_check']['pass_rate'])} "
         f"({_pct(s['number_check']['first_try_rate'])}) |",
+        "| explanation not written: LLM unavailable (not a failed check) | "
+        f"{s['number_check']['llm_unavailable']} |",
         f"| latency p50 / p95 | {_ms(s['latency_ms']['p50'])} / {_ms(s['latency_ms']['p95'])} |",
         f"| cost per correct answer (list price) | {_usd(s['cost_usd']['per_correct'])} |",
         f"| total cost (list price) | {_usd(s['cost_usd']['total'])} |",

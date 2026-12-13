@@ -127,7 +127,9 @@ def retrieve_examples_node(state: AgentState, deps: AgentDeps) -> dict:
     """Most similar verified dev-set questions, shown to the SQL writer as examples."""
     if deps.examples is None:
         return {"examples": []}
-    hits = deps.examples.search(state["question"], k=deps.k_examples)
+    hits = deps.examples.search(
+        state["question"], k=deps.k_examples, original=state.get("original_question")
+    )
     return {
         "examples": [
             {"id": h.example.id, "question": h.example.question, "sql": h.example.sql,
@@ -337,10 +339,11 @@ def narrate_node(state: AgentState, deps: AgentDeps) -> dict:
         user += load_prompt("narrate_retry").format(unsupported=", ".join(check["unsupported"]))
     try:
         resp = deps.llm.complete(load_prompt("narrate_system"), user, temperature=0.2)
-    except LLMError:
-        return {"narrative": None, "narrate_attempts": attempt}
+    except LLMError as exc:
+        return {"narrative": None, "narrate_attempts": attempt, "narrate_error": str(exc)}
     return {
         "narrative": resp.text.strip(),
+        "narrate_error": None,
         "narrate_attempts": attempt,
         "llm_calls": [_llm_call("narrate", resp)],
     }
@@ -352,9 +355,12 @@ def verify_numbers_node(state: AgentState, deps: AgentDeps) -> dict:
     narrative = state.get("narrative")
     attempts = state.get("narrate_attempts", 1)
     if not narrative:  # LLM unavailable: use the grounded template
+        # After a failed first check this is still a failed check; otherwise nothing was checked.
+        previous = state.get("number_check") or {"unsupported": [], "checked": 0}
+        outcome = "fallback" if previous["unsupported"] else "llm_unavailable"
         return {
             "narrative": fallback_narrative(state),
-            "number_check": {"outcome": "fallback", "unsupported": [], "checked": 0},
+            "number_check": {**previous, "outcome": outcome, "error": state.get("narrate_error")},
         }
     texts = [f["text"] for f in state.get("facts", [])] + state.get("caveats", [])
     question = f"{state.get('original_question', '')} {state.get('question', '')}"

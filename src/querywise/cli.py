@@ -62,6 +62,8 @@ def render(resp: AgentResponse, verbose: bool = False) -> str:
             check = resp.number_check
             bad = f" unsupported={check['unsupported']}" if check.get("unsupported") else ""
             lines.append(f"numbers: {check['outcome']} ({check['checked']} checked){bad}")
+            if check.get("error"):
+                lines.append(f"  narration failed -> {check['error'][:300]}")
         for i, attempt in enumerate(resp.attempts, 1):
             lines.append(f"failed : #{i} at {attempt['stage']}: {attempt['error'][:300]}")
             if attempt["sql"]:

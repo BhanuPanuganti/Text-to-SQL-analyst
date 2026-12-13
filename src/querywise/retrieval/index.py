@@ -63,6 +63,9 @@ class SentenceTransformerEmbedder:
         return np.asarray(vectors, dtype="float32")
 
 
+_MEANING = re.compile(r"\s*\(meaning: [^()]*(\([^()]*\))?[^()]*\)\s*$")
+
+
 def normalize_question(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
@@ -74,7 +77,8 @@ class ExampleIndex:
         self.examples = list(examples)
         self.embedder = embedder
         self.ids = {e.id for e in self.examples}
-        self._norm = [normalize_question(e.question) for e in self.examples]
+        # An ambiguous example carries "(meaning: ...)"; compare without it.
+        self._norm = [normalize_question(_MEANING.sub("", e.question)) for e in self.examples]
         vectors = embedder.encode([e.question for e in self.examples]) if self.examples else None
         dim = vectors.shape[1] if vectors is not None else 1
         self._index = faiss.IndexFlatIP(dim)
@@ -84,17 +88,23 @@ class ExampleIndex:
     def __len__(self) -> int:
         return len(self.examples)
 
-    def search(self, question: str, k: int = 3, min_score: float = 0.3) -> list[Hit]:
-        """Top ``k`` examples above ``min_score``, never the question itself."""
+    def search(
+        self, question: str, k: int = 3, min_score: float = 0.3, *, original: str | None = None
+    ) -> list[Hit]:
+        """Top ``k`` examples above ``min_score``, never the question itself.
+
+        ``original`` is the question as first typed: after a clarification ``question``
+        has extra text, and would no longer match its own example.
+        """
         if not self.examples:
             return []
         query = self.embedder.encode([question])
-        scores, idx = self._index.search(query, min(len(self.examples), k + 1))
-        own = normalize_question(question)
+        scores, idx = self._index.search(query, min(len(self.examples), k + 2))
+        own = {normalize_question(question), normalize_question(original or question)}
         hits = [
             Hit(self.examples[i], float(s))
             for s, i in zip(scores[0], idx[0], strict=True)
-            if i >= 0 and s >= min_score and self._norm[i] != own
+            if i >= 0 and s >= min_score and self._norm[i] not in own
         ]
         return hits[:k]
 

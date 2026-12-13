@@ -93,3 +93,13 @@ def test_export_only_reviewed_dev_items(tmp_path) -> None:
     assert [e.id for e in exported] == ["a", "c"]
     assert exported[1].question == "Revenue by state (meaning: seller)"
     assert module.main(["--dev", str(tmp_path / "test.jsonl"), "--out", str(out)]) == 1
+
+
+@pytest.mark.parametrize("label", ["Revenue (money)", "Customer location"])
+def test_clarified_question_never_retrieves_its_own_answer(fake_embedder, label) -> None:
+    asked = "What were total sales in 2017?"
+    own = Example("own", f"{asked} (meaning: {label})", "SELECT 4")
+    index = ExampleIndex([*EXAMPLES, own], fake_embedder)
+    clarified = f"{asked}\nMeasure sales as revenue, as defined in the glossary."
+    hits = index.search(clarified, k=4, min_score=-1.0, original=asked)
+    assert {h.example.id for h in hits} == {"d1", "d2", "d3"}

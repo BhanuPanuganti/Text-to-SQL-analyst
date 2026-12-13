@@ -42,6 +42,16 @@ terms:
       another status). Revenue, AOV, late delivery and delivery time always use delivered
       orders only, as defined in their own terms.
 
+  - name: one row per order
+    synonyms: [average, avg, mean, percentage, percent, rate, share, proportion]
+    tables: []  # only adds a rule
+    definition: >-
+      Delivery time, lateness and review score belong to the order, but order_items has one
+      row per item. When averaging them (or taking a percentage of orders) by seller,
+      product or category, count each order once per group: first take SELECT DISTINCT
+      order_id and the group, then join the order's value and aggregate. This does not
+      apply to item-level values such as price and freight_value.
+
   - name: delivered order
     synonyms: [delivered, fulfilled, completed]
     tables: [orders]

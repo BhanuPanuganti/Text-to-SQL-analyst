@@ -172,6 +172,7 @@ def evaluate_item(graph, item: EvalItem, gold: GoldResult) -> EvalRecord:
     )
     reason = cmp.reason if cmp else (resp.error or resp.status)
     calls = resp.llm_calls
+    check = resp.number_check or {}
     return EvalRecord(
         **base,
         status=resp.status,
@@ -186,7 +187,11 @@ def evaluate_item(graph, item: EvalItem, gold: GoldResult) -> EvalRecord:
         error=resp.error,
         repair_count=resp.repair_count,
         failed_attempts=len(resp.attempts),
-        number_check=(resp.number_check or {}).get("outcome"),
+        number_check=check.get("outcome"),
+        llm_errors=[
+            *(e for c in calls for e in c.get("fallback_errors") or []),
+            *([check["error"]] if check.get("error") else []),
+        ],
         llm_calls=len(calls),
         input_tokens=sum(c.get("input_tokens") or 0 for c in calls),
         output_tokens=sum(c.get("output_tokens") or 0 for c in calls),

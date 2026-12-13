@@ -95,8 +95,17 @@ def test_second_bad_narration_falls_back_to_the_facts(settings) -> None:
 def test_llm_outage_at_narration_still_answers(settings) -> None:
     fake = FakeLLM([STATUS_SQL])  # nothing left for narrate
     resp = ask(_graph(settings, fake), "Orders by status")
-    assert resp.status == "ok" and resp.number_check["outcome"] == "fallback"
+    assert resp.status == "ok" and resp.number_check["outcome"] == "llm_unavailable"
+    assert resp.number_check["error"]  # the reason is kept
     assert "delivered" in resp.answer
+
+
+def test_outage_after_a_failed_check_still_counts_as_failed(settings) -> None:
+    fake = FakeLLM([STATUS_SQL, "Up 45%."])  # nothing left for the retry
+    resp = ask(_graph(settings, fake), "Orders by status")
+    assert resp.number_check["outcome"] == "fallback"
+    assert resp.number_check["unsupported"] == ["45%"] and resp.number_check["error"]
+    assert "45" not in resp.answer
 
 
 def test_empty_and_error_results_skip_narration(settings) -> None:

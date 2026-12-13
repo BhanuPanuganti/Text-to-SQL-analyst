@@ -50,6 +50,7 @@ class EvalRecord(BaseModel):
     repair_count: int = 0
     failed_attempts: int = 0
     number_check: str | None = None
+    llm_errors: list[str] = Field(default_factory=list)  # provider errors, recovered or not
     llm_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -133,6 +134,7 @@ def summarize(records: Sequence[EvalRecord]) -> dict[str, Any]:
         },
         "number_check": {
             "narrated": len(narrated),
+            "llm_unavailable": sum(r.number_check == "llm_unavailable" for r in records),
             "pass_rate": _rate(len(passed), len(narrated)),
             "first_try_rate": _rate(
                 sum(r.number_check == "passed" for r in narrated), len(narrated)

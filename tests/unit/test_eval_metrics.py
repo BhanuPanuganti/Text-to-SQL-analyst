@@ -165,14 +165,21 @@ def test_summarize() -> None:
             latency_ms=200,
             number_check="fallback",
         ),
-        _rec(id="5", asked_clarification=True, latency_ms=200, failure="wrong_values"),
+        _rec(
+            id="5",
+            asked_clarification=True,
+            latency_ms=200,
+            failure="wrong_values",
+            number_check="llm_unavailable",
+        ),
     ]
     s = summarize(records)
     assert s["n"] == 5 and s["ex_relaxed"] == 0.6 and s["ex_exact"] == 0.4
     assert s["by_difficulty"]["hard"] == {"n": 2, "ex_relaxed": 0.5, "ex_exact": 0.0}
     assert s["repair"] == {"needed": 2, "success_rate": 0.5, "correct_rate": 0.5, "avg_rounds": 2.0}
     assert s["clarification"] == {"asked": 2, "ambiguous": 1, "precision": 0.5, "recall": 1.0}
-    assert s["number_check"]["pass_rate"] == pytest.approx(2 / 3)
+    assert s["number_check"]["pass_rate"] == pytest.approx(2 / 3)  # an outage isn't a failed check
+    assert s["number_check"]["llm_unavailable"] == 1
     assert s["latency_ms"]["p50"] == 200
     assert s["cost_usd"]["per_correct"] == pytest.approx(0.012 / 3)
     assert s["failures"] == {"guard_rejected": 1, "wrong_values": 1}

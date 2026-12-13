@@ -25,6 +25,7 @@ python scripts/export_examples.py          # reviewed dev items -> few-shot exam
   of the final items, and recomputed the answer to every LLM-reviewed item a second time in pandas,
   without using the gold SQL. The two versions agree on all 165. That catches SQL mistakes,
   but not a question or definition that Claude misunderstood both times.
+  One such mistake (c145) was found later, when the agent's answer turned out to be right.
   `scripts/review_candidates.py` is the tool for a human review. Accepted items go to `olist/dev.jsonl` or
   `olist/test.jsonl` by a hash of their id (about 1/3 dev), so the reviewer can't
   steer the split. Rejections are logged in `olist/rejected.jsonl`.

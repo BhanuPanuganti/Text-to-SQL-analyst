@@ -20,7 +20,9 @@ from querywise.semantic.glossary import Glossary
 
 Status = Literal["ok", "empty", "error"]
 FailureStage = Literal["generate", "guard", "execute", "empty_check"]
-NumberCheckOutcome = Literal["passed", "passed_after_retry", "fallback", "skipped"]
+NumberCheckOutcome = Literal[
+    "passed", "passed_after_retry", "fallback", "llm_unavailable", "skipped"
+]
 
 
 def extend_or_reset(left: list | None, right: list | None) -> list:
@@ -108,6 +110,7 @@ class AgentState(TypedDict, total=False):
     allowed_numbers: list[float]
     narrative: str | None
     narrate_attempts: int
+    narrate_error: str | None  # why the last narration call failed
     number_check: dict[str, Any] | None  # {"outcome", "unsupported", "checked"}
     chart: dict[str, Any] | None  # ChartSpec as a dict
     chart_json: str | None  # Plotly figure JSON, if the chart has a figure
@@ -142,6 +145,7 @@ TURN_RESET: dict[str, Any] = {
     "allowed_numbers": [],
     "narrative": None,
     "narrate_attempts": 0,
+    "narrate_error": None,
     "number_check": None,
     "chart": None,
     "chart_json": None,

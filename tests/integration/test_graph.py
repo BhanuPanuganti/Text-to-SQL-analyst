@@ -229,7 +229,7 @@ def test_cli_renders_answer(settings, monkeypatch, capsys) -> None:
     out = capsys.readouterr().out
     assert "Here is what the data shows" in out and "computers_accessories" in out
     assert "generate_sql via fake/fake" in out
-    assert "numbers: fallback" in out and "chart  : bar" in out
+    assert "numbers: llm_unavailable" in out and "chart  : bar" in out
 
 
 def test_cli_setup_error_without_keys(settings, monkeypatch, capsys) -> None:
