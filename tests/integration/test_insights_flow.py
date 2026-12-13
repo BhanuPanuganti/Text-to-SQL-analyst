@@ -246,3 +246,21 @@ def test_has_own_limit(sql, enforced, expected) -> None:
     from sql_analyst.agent.nodes import _has_own_limit
 
     assert _has_own_limit(sql, enforced) is expected
+
+
+def test_opening_message_without_a_topic_asks_instead_of_guessing(settings) -> None:
+    fake = FakeLLM(scripted(sql=[STATUS_SQL], narrate=["Done."]))
+    graph = _graph(settings, fake)
+    first = ask(graph, "what about 2017?")
+    assert first.status == "needs_clarification" and fake.calls == []
+    assert first.clarification["question"] == "What would you like to know about?"
+    done = answer_clarification(graph, first.thread_id, "Number of orders")
+    assert done.status == "ok"
+    (prompt,) = _prompts(fake, "You are a senior data analyst")
+    assert "what about 2017?" in prompt and "Show the number of orders" in prompt
+
+
+def test_a_free_text_topic_is_accepted_without_asking_again(settings) -> None:
+    graph = _graph(settings, FakeLLM(scripted(sql=[STATUS_SQL], narrate=["Done."])))
+    first = ask(graph, "what about 2017?")
+    assert answer_clarification(graph, first.thread_id, "everything").status == "ok"

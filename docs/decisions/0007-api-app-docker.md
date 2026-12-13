@@ -32,6 +32,22 @@ Status: accepted (M5)
     setup scored 96/107 and the full system 97/107, so little should be lost; the hosted setup
     itself (everything except examples) was not measured.
 
+## Found by using the live app
+
+Asked "what about 2017?" with no question before it, the app invented a report with inflated
+numbers. Three causes, three fixes:
+
+- **No topic.** A short opening message that names no business term, table or column now gets
+  "What would you like to know about?" instead of a guess.
+- **Repeated rows.** Items, payments and reviews each have several rows per order, so joining two
+  of them directly counts orders more than once. A glossary rule now applies whenever a question
+  needs two of these tables.
+- **No definitions.** When no glossary word matched, the LLM got every table but no definitions, and
+  counted freight as revenue. It now gets all of them.
+
+The number check can't catch this kind of error: it compares the text with the query's result, not
+the query with the question.
+
 ## Known limits
 
 - No login and no limit per visitor. On a free LLM plan, a few busy visitors can use up the

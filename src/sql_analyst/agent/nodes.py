@@ -18,7 +18,7 @@ from sql_analyst.analysis.number_check import check_numbers
 from sql_analyst.db.executor import QueryError, execute_query
 from sql_analyst.llm.client import LLMError, LLMResponse
 from sql_analyst.semantic.followup import looks_like_followup
-from sql_analyst.semantic.linking import EXCLUDED_FROM_FALLBACK, link_schema
+from sql_analyst.semantic.linking import EXCLUDED_FROM_FALLBACK, link_schema, names_a_topic
 from sql_analyst.sql.extract import extract_sql
 from sql_analyst.sql.guard import guard_sql
 from sql_analyst.sql.probes import check_empty_result
@@ -114,6 +114,22 @@ def link_schema_node(state: AgentState, deps: AgentDeps) -> dict:
     }
 
 
+def _needs_a_topic(state: AgentState, deps: AgentDeps) -> bool:
+    """An opening message like "what about 2017?": a follow-up with nothing to follow.
+
+    Guessing here makes the LLM invent a report. Longer questions are left alone, because
+    they may name a subject in words the glossary doesn't know.
+    """
+    topic, question = deps.glossary.no_topic, state["question"]
+    return (
+        topic is not None
+        and topic.name not in state.get("resolved_ambiguities", [])
+        and not state.get("history")
+        and looks_like_followup(question)
+        and not names_a_topic(question, deps.schema, deps.glossary)
+    )
+
+
 def clarify_node(state: AgentState, deps: AgentDeps) -> dict:
     """Ask the user when the question is ambiguous; otherwise pass straight through.
 
@@ -123,9 +139,10 @@ def clarify_node(state: AgentState, deps: AgentDeps) -> dict:
     """
     if not deps.use_glossary:
         return {"clarified": False}
-    ambiguity = deps.glossary.find_ambiguity(
-        state["question"], skip=state.get("resolved_ambiguities", [])
-    )
+    resolved = state.get("resolved_ambiguities", [])
+    ambiguity = deps.glossary.find_ambiguity(state["question"], skip=resolved)
+    if ambiguity is None and _needs_a_topic(state, deps):
+        ambiguity = deps.glossary.no_topic
     if ambiguity is None:
         return {"clarified": False}
     answer = interrupt(ambiguity.payload())

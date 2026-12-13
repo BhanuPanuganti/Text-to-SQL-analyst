@@ -5,6 +5,8 @@
 #              case-insensitive, plural "s" optional)
 #   tables     tables the term needs (feeds schema linking)
 #   definition the agreed business rule, given to the LLM verbatim
+#   when_combining  optional: the rule applies when a question needs 2+ of these tables
+#   topic      false for words that say when, where or how, but not what is asked about
 #
 # DRAFT: these definitions are business decisions. Review every one (see README).
 
@@ -42,7 +44,19 @@ terms:
       another status). Revenue, AOV, late delivery and delivery time always use delivered
       orders only, as defined in their own terms.
 
+  - name: combining items, payments and reviews
+    when_combining: [order_items, order_payments, order_reviews]
+    topic: false
+    definition: >-
+      An order can have several rows in order_items, in order_payments and in order_reviews.
+      Joining two of them directly repeats rows and inflates sums, counts and averages.
+      First aggregate each one to one row per order_id in its own CTE, then LEFT JOIN those
+      to orders, so that an order missing from one of them still counts for the others.
+      A condition on single rows (a 1-star review, a payment type) goes inside the CTE,
+      before aggregating.
+
   - name: one row per order
+    topic: false
     synonyms: [average, avg, mean, percentage, percent, rate, share, proportion]
     tables: []  # only adds a rule
     definition: >-
@@ -140,6 +154,7 @@ terms:
       SUM(freight_value) over its items.
 
   - name: location
+    topic: false
     synonyms: [state, city, region, location]
     tables: []  # customers or sellers: decided by the entity's own term / clarification
     definition: >-
@@ -155,6 +170,7 @@ terms:
       aggregating it (e.g. AVG(lat), AVG(lng) per prefix) to avoid multiplying rows.
 
   - name: time period
+    topic: false
     synonyms: [month, monthly, year, yearly, annual, quarter, quarterly, week, weekly,
                daily, trend, over time, last, this year, growth]
     tables: [orders]
@@ -169,6 +185,19 @@ terms:
 # ----------------------------------------------------------------------------
 # Ambiguities: ask the user instead of guessing. An ambiguity fires when one of its
 # triggers appears and none of its resolved_by words do. One question at a time.
+no_topic:
+  name: topic
+  question: What would you like to know about?
+  options:
+    - label: Revenue
+      clarification: Show the revenue, as defined in the glossary.
+    - label: Number of orders
+      clarification: Show the number of orders.
+    - label: Review scores
+      clarification: Show the average review score.
+    - label: Delivery times
+      clarification: Show the average delivery time of delivered orders.
+
 ambiguities:
   - name: location_owner
     triggers: [state, city, region, location]

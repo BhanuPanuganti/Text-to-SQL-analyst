@@ -4,8 +4,8 @@ Deterministic and cheap (no LLM, no embeddings):
 1. Seed tables from glossary terms in the question and from table names it mentions.
 2. Connect the seeds through the foreign-key graph (adds bridge tables, e.g. a question
    about customers and categories also needs orders, order_items and products).
-3. No seed at all -> send every table except geolocation (1M rows, rarely needed); the
-   whole Olist schema is small enough for that to be a safe fallback.
+3. No seed at all -> send every table except geolocation (1M rows, rarely needed) and
+   every definition; the whole Olist schema is small enough for that to be a safe fallback.
 
 Its quality is measured later in the ablation (M4) and it can be swapped for an
 embedding-based linker if the numbers say so.
@@ -83,7 +83,8 @@ def link_schema(question: str, schema: DatabaseSchema, glossary: Glossary) -> Li
         tables = tuple(t for t in schema.table_names if t not in EXCLUDED_FROM_FALLBACK)
         return LinkedSchema(
             tables=tables,
-            terms=tuple(terms),
+            # Every table, so every definition: without them the LLM invents its own.
+            terms=tuple(glossary.terms),
             reasons=dict.fromkeys(tables, "no match: full schema"),
             fallback=True,
         )
@@ -99,4 +100,19 @@ def link_schema(question: str, schema: DatabaseSchema, glossary: Glossary) -> Li
         connected.update(path or [seed])
 
     ordered = tuple(t for t in schema.table_names if t in reasons)
+    terms = [*terms, *glossary.combining_rules(ordered)]
     return LinkedSchema(tables=ordered, terms=tuple(terms), reasons=reasons)
+
+
+def names_a_topic(question: str, schema: DatabaseSchema, glossary: Glossary) -> bool:
+    """Whether the question says what it is about, not only when or where.
+
+    True for a business term ("revenue"), a table, or a word from a column name ("weight").
+    """
+    if any(term.topic for term in glossary.match(question)):
+        return True
+    if _table_mentions(question, schema.table_names):
+        return True
+    columns = {w for t in schema.tables.values() for c in t.columns for w in c.name.split("_")}
+    words = re.findall(r"[a-z]+", question.lower())
+    return any(len(w) > 3 and (w in columns or w.rstrip("s") in columns) for w in words)

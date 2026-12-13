@@ -10,7 +10,7 @@ from sql_analyst.config import get_settings
 from sql_analyst.db.build import spec_schema
 from sql_analyst.db.schema import introspect
 from sql_analyst.semantic.glossary import Glossary, load_glossary
-from sql_analyst.semantic.linking import link_schema
+from sql_analyst.semantic.linking import link_schema, names_a_topic
 
 
 @pytest.fixture(scope="module")
@@ -179,3 +179,39 @@ def test_averages_by_item_level_groups_get_the_once_per_order_rule() -> None:
     assert "one row per order" in terms("What is the average delivery time by seller state?")
     assert "one row per order" in terms("Worst categories? Rank by average review score")
     assert "one row per order" not in terms("How many orders were placed in 2017?")
+
+
+def test_combining_rule_needs_two_of_its_tables(glossary: Glossary) -> None:
+    assert glossary.combining_rules(["orders", "order_payments"]) == []
+    (rule,) = glossary.combining_rules(["orders", "order_payments", "order_reviews"])
+    assert "one row per order_id" in rule.definition
+
+
+def test_linking_adds_the_combining_rule(glossary, schema) -> None:
+    def names(question: str) -> list[str]:
+        return [t.name for t in link_schema(question, schema, glossary).terms]
+
+    rule = "combining items, payments and reviews"
+    assert rule in names("Total freight and average rating per month")
+    assert rule in names("what happened?")  # fallback: every table is sent
+    assert rule not in names("Average rating per month")
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("what about 2017?", False),
+        ("hello", False),
+        ("only SP last month", False),
+        ("2017 revenue", True),
+        ("average product weight", True),  # not a glossary term, but a column
+        ("how many sellers?", True),
+    ],
+)
+def test_names_a_topic(glossary, schema, question: str, expected: bool) -> None:
+    assert names_a_topic(question, schema, glossary) is expected
+
+
+def test_fallback_sends_every_definition(glossary, schema) -> None:
+    linked = link_schema("How did the business perform in 2017?", schema, glossary)
+    assert linked.fallback and linked.terms == glossary.terms

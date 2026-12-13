@@ -96,3 +96,11 @@ Several of these are plausible but wrong numbers with no error shown. For exampl
 - All three used the same model, agent version and settings. The calls were made with API keys from
   more than one Groq account.
 - `c014` and `c158` are left as they are in the benchmark, so the published score matches the files.
+
+## Changes since this run
+
+These scores are for the version tagged `m4`. Since then, questions that combine items, payments or
+reviews get an extra rule (it applies to 4 of the 107 test questions), and broad questions get every
+definition (none of the 107). The test was not repeated. The changes were developed on new questions,
+not on the test set: on 6 that combine these tables, checked with pandas, 4 were right before and 5
+after. That is too few to claim an improvement.
