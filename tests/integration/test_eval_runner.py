@@ -148,3 +148,12 @@ def test_leakage_check(deps, fake_embedder) -> None:
     check_no_leakage(ITEMS, with_examples, "dev")  # dev: leave-one-out handles it
     with pytest.raises(ValueError, match="test items are in the example index"):
         check_no_leakage(ITEMS, with_examples, "test")
+
+
+def test_outage_on_an_ambiguous_item_is_retried_not_blamed_on_the_agent(deps, tmp_path) -> None:
+    """Without clarification (baseline), an outage used to be a "missed_clarification"."""
+    down = dataclasses.replace(configure(deps, "baseline", narrate=False), llm=FakeLLM([]))
+    path = tmp_path / "records.jsonl"
+    assert run([ITEMS[2]], down, path)[0].failure == "llm_unavailable"
+    up = configure(deps, "full", narrate=False)
+    assert run([ITEMS[2]], up, path)[0].relaxed  # resuming asks it again

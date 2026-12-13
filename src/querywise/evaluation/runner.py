@@ -116,12 +116,12 @@ def _failure(
         return None
     if resp.status == "needs_clarification":
         return "clarification_loop"
+    error = resp.error or ""
+    if resp.status == "error" and any(m in error for m in _LLM_OUTAGE):
+        return "llm_unavailable"  # first: an unanswered item must be retried on --resume
     if item.ambiguous and not asked:
         return "missed_clarification"
     if resp.status == "error":
-        error = resp.error or ""
-        if any(m in error for m in _LLM_OUTAGE):
-            return "llm_unavailable"
         last = resp.attempts[-1]["stage"] if resp.attempts else ""
         return "guard_rejected" if last in ("guard", "generate") else "sql_error"
     if reason.startswith("row count"):
