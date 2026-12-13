@@ -1,0 +1,11 @@
+# Light theme only: the chart colors were validated against a light background.
+[theme]
+base = "light"
+primaryColor = "#257de0"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false

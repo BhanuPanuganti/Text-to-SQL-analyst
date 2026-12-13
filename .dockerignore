@@ -1,0 +1,12 @@
+# Ignore everything, then allow only what the image needs. Secrets (.env) can't slip in.
+*
+!pyproject.toml
+!src
+!app
+!.streamlit
+!docker
+!data
+data/*
+!data/olist.db
+**/__pycache__
+**/*.egg-info

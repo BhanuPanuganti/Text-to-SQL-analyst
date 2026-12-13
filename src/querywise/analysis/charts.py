@@ -99,6 +99,7 @@ def _layout(fig: go.Figure, spec: ChartSpec, x_title: str, y_title: str) -> go.F
         showlegend=bool(spec.series),
     )
     axis = {
+        "automargin": True,  # make room for long labels; not every renderer does by default
         "gridcolor": GRID,
         "zeroline": False,
         "linecolor": GRID,

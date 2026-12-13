@@ -1,0 +1,19 @@
+# Only for Streamlit Community Cloud, which reads this file. Everyone else: see README.
+# Same packages as pyproject.toml (a test checks that), minus the [embeddings] extra:
+# PyTorch is too heavy for a free server, so the lookup of similar examples is off there.
+pandas>=2.2,<3
+plotly>=6.0,<8
+sqlglot>=30.39,<31
+langgraph>=1.2,<2
+google-genai>=2.0
+groq>=1.0
+langfuse>=4.18,<5
+pydantic>=2.7,<3
+python-dotenv>=1.0
+pyyaml>=6.0
+numpy>=1.26
+faiss-cpu>=1.8
+fastapi>=0.115
+uvicorn>=0.30
+httpx>=0.27
+streamlit>=1.65

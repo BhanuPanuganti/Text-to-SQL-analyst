@@ -86,6 +86,11 @@ def test_missing_category_label_is_shown_not_dropped() -> None:
     assert "(missing)" in list(render_chart(df, choose_chart(df)).data[0].y)
 
 
+def test_axes_make_room_for_long_labels() -> None:
+    fig = render_chart(CATEGORY, choose_chart(CATEGORY))
+    assert fig.layout.xaxis.automargin and fig.layout.yaxis.automargin
+
+
 def test_single_y_axis_only() -> None:
     df = pd.DataFrame({"c": ["a", "b"], "revenue": [1.0, 2.0], "orders": [10, 20]})
     fig = render_chart(df, choose_chart(df))

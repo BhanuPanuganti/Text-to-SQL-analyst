@@ -3,32 +3,54 @@
 An AI data analyst for the Olist Brazilian e-commerce database (SQLite). Ask a business
 question in plain English and get a short narrative, a chart, the SQL and the data.
 
-> Status: **M4**: answers come with a narrative grounded in computed facts, a chart and
-> caveats; follow-ups work; every run is traced (Langfuse) with token cost; there is an
-> evaluation harness (Olist benchmark, BIRD mini-dev, safety suite, ablations) and CI.
-> API/UI and deployment come in M5.
+![Asking a question, answering the clarifying question, reading the SQL and asking a follow-up](docs/images/demo.gif)
+
+- **Asks when a question is ambiguous** instead of guessing ("customer or seller state?").
+- **Checks its own numbers**: every figure in the text must come from the query result.
+- **Can't change the data**: a SQL guard and a read-only connection, tested with 34 attacks.
+- **Measured**: 90.7% of 107 held-out questions correct, with
+  [every failure explained](eval/RESULTS.md) and [the limits stated](#evaluation-and-tracing).
+
+How it fits together: [`docs/architecture.md`](docs/architecture.md).
 
 ## Setup (Windows / PowerShell)
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+pip install -e ".[dev,embeddings]"   # embeddings: PyTorch, for similar-example lookup
 ```
 
-Download the Olist dataset from Kaggle ("Brazilian E-Commerce Public Dataset by Olist")
-and put the 9 CSVs in `data/raw/`. Then build the database:
+Download the Olist data from Kaggle (no account needed) and build the database:
 
 ```powershell
-python scripts/build_db.py
+python scripts/build_db.py --download
 ```
 
 This writes `data/olist.db`, prints row counts (warning on any mismatch with the public
 release) and a monthly order profile used to pick the glossary's reference date.
 
-## Ask a question
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and/or `GROQ_API_KEY`.
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and/or `GROQ_API_KEY`. Then:
+## Run the web app
+
+```powershell
+streamlit run app/streamlit_app.py
+```
+
+The app opens at http://localhost:8501 and runs the API inside itself. To run the API on its own,
+start it with `uvicorn querywise.api.main:app --port 8000` (interactive docs at
+http://localhost:8000/docs) and set `QW_API_URL=http://127.0.0.1:8000` for the app.
+
+Putting it online for free: [`docs/deploy.md`](docs/deploy.md). Or use Docker, at
+http://localhost:7860 (build the database first):
+
+```powershell
+docker build -t querywise .
+docker run --rm -p 7860:7860 --env-file .env querywise
+```
+
+## Use the command line
 
 ```powershell
 querywise "Top 5 product categories by revenue"
@@ -71,7 +93,7 @@ follow-up? -> link schema -> clarify? (ambiguous: ask, e.g. "customer or seller 
 - **Chart**: picked by rules, not by the LLM: one number gives a stat, not a chart; time
   gives a line; categories give ranked horizontal bars; two measures give a scatter;
   anything else stays a table. Charts use [Plotly](https://plotly.com/python/), so they
-  are interactive in a browser and in Streamlit later.
+  are interactive in the app.
 
 Business definitions and clarification rules live in
 [`src/querywise/semantic/glossary.yaml`](src/querywise/semantic/glossary.yaml).
@@ -89,7 +111,7 @@ Kaggle download.
 
 ## Safety model
 
-LLM-written SQL passes two independent layers:
+LLM-written SQL passes these layers:
 
 1. **SQL guard** (`src/querywise/sql/guard.py`) parses the query into a syntax tree with
    SQLGlot. It allows exactly one SELECT (CTEs and set operations are fine) and rejects
@@ -97,7 +119,6 @@ LLM-written SQL passes two independent layers:
    checks every table and column against the schema and enforces a row limit.
 2. **Read-only database connection** (`src/querywise/db/connection.py`): `mode=ro` plus
    `PRAGMA query_only=ON`, with a wall-clock timeout in the executor.
-
 3. **Function rules**: file/extension functions and `randomblob`/`zeroblob` are blocked,
    and `printf`/`format` need a literal format with small widths (both bombs were found
    by the safety suite; see ADR 0006).
@@ -135,3 +156,9 @@ cloud.langfuse.com) to see every question as a trace: one span per agent step an
 generation per LLM call, with tokens and cost. `querywise -v` prints the trace id.
 
 Design decisions are recorded in [`docs/decisions/`](docs/decisions/).
+
+## Data and licence
+
+[Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce),
+licensed CC BY-NC-SA 4.0: credit Olist, no commercial use, share changes under the same licence.
+The data isn't in this repository; the build script downloads it.

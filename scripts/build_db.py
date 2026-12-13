@@ -1,6 +1,7 @@
 """Build data/olist.db from the Olist CSVs in data/raw/.
 
 Usage:
+    python scripts/build_db.py --download      # fetch the CSVs from Kaggle first (45 MB)
     python scripts/build_db.py [--raw-dir data/raw] [--db data/olist.db]
 """
 
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from querywise.config import get_settings
 from querywise.db.build import TABLES, BuildError, build_database
+from querywise.db.download import download_csvs
 
 
 def _print_date_profile(db_path: Path) -> None:
@@ -47,11 +49,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
     parser.add_argument("--db", type=Path, default=settings.db_path)
+    parser.add_argument("--download", action="store_true", help="fetch the CSVs first")
     args = parser.parse_args()
 
     print(f"Building {args.db} from {args.raw_dir} ...")
     started = time.perf_counter()
     try:
+        if args.download:
+            download_csvs(args.raw_dir)
         report = build_database(args.raw_dir, args.db)
     except BuildError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

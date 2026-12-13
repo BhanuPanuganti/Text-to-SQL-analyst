@@ -3,7 +3,6 @@
 #
 # Repository secrets needed (Settings -> Secrets and variables -> Actions):
 #   GROQ_API_KEY (and/or GEMINI_API_KEY)  - the LLM
-#   KAGGLE_USERNAME, KAGGLE_KEY           - to download the Olist CSVs
 #   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (optional) - traces
 name: Eval smoke
 
@@ -52,15 +51,7 @@ jobs:
           key: olist-db-${{ hashFiles('src/querywise/db/build.py') }}
       - name: Download the Olist CSVs from Kaggle and build the database
         if: steps.db-cache.outputs.cache-hit != 'true'
-        env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
-        run: |
-          mkdir -p data/raw
-          curl -sSfL -u "$KAGGLE_USERNAME:$KAGGLE_KEY" -o olist.zip \
-            https://www.kaggle.com/api/v1/datasets/download/olistbr/brazilian-ecommerce
-          unzip -q -o olist.zip -d data/raw
-          python scripts/build_db.py
+        run: python scripts/build_db.py --download
 
       - name: Cache the embedding model
         uses: actions/cache@v5
