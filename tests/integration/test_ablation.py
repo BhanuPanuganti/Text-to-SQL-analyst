@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from querywise.agent.graph import ask, build_graph, create_deps
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.llm.client import FakeLLM
+from sql_analyst.agent.graph import ask, build_graph, create_deps
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.llm.client import FakeLLM
 
 pytestmark = pytest.mark.integration
 
@@ -21,7 +21,7 @@ def settings(mini_db_path: Path) -> Settings:
     return Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent / "raw",
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=5,
         max_rows=1000,
         examples_path=None,
@@ -39,7 +39,7 @@ def _sql_prompts(fake: FakeLLM) -> list[str]:
 
 def test_retrieved_examples_reach_the_prompt(settings, fake_embedder) -> None:
     faiss = pytest.importorskip("faiss")  # noqa: F841
-    from querywise.retrieval.index import Example, ExampleIndex
+    from sql_analyst.retrieval.index import Example, ExampleIndex
 
     index = ExampleIndex(
         [Example("d7", "Number of orders by order status", "SELECT order_status FROM orders")],

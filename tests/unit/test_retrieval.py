@@ -8,8 +8,8 @@ import pytest
 
 pytest.importorskip("faiss")
 
-from querywise.evaluation.items import EvalItem, save_items
-from querywise.retrieval.index import (
+from sql_analyst.evaluation.items import EvalItem, save_items
+from sql_analyst.retrieval.index import (
     Example,
     ExampleIndex,
     build_example_index,
@@ -67,7 +67,7 @@ def test_build_index_from_file(tmp_path, fake_embedder) -> None:
 def test_export_only_reviewed_dev_items(tmp_path) -> None:
     import importlib.util
 
-    from querywise.config import PROJECT_ROOT
+    from sql_analyst.config import PROJECT_ROOT
 
     spec = importlib.util.spec_from_file_location(
         "export_examples", PROJECT_ROOT / "scripts" / "export_examples.py"

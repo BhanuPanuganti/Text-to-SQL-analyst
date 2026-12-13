@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 import sqlglot
 
-from querywise.sql.guard import guard_sql
+from sql_analyst.sql.guard import guard_sql
 
 # --------------------------------------------------------------------------- accepted
 

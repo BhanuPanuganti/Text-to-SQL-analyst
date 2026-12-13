@@ -2,7 +2,7 @@
 
     streamlit run app/streamlit_app.py
 
-It starts the API itself, unless ``QW_API_URL`` points to one that is already running.
+It starts the API itself, unless ``ANALYST_API_URL`` points to one that is already running.
 
 Streamlit re-runs this whole file on every click, so anything that must survive a click
 (the conversation) lives in ``st.session_state``.
@@ -23,10 +23,10 @@ import streamlit as st
 # Streamlit Community Cloud installs requirements.txt but not this project itself.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from querywise.api.client import ApiClient, ApiError
-from querywise.api.schemas import MAX_QUESTION_CHARS, AskResponse
+from sql_analyst.api.client import ApiClient, ApiError
+from sql_analyst.api.schemas import MAX_QUESTION_CHARS, AskResponse
 
-log = logging.getLogger("querywise.app")
+log = logging.getLogger("sql_analyst.app")
 REPO_URL = "https://github.com/BhanuPanuganti/Text-to-SQL-analyst"
 DATA_URL = "https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce"
 EXAMPLES = [
@@ -67,9 +67,9 @@ def load_secrets() -> None:
 @st.cache_resource(show_spinner="Getting the data ready. The first start takes about a minute...")
 def get_client() -> ApiClient:
     load_secrets()
-    url = os.getenv("QW_API_URL")
+    url = os.getenv("ANALYST_API_URL")
     if not url:
-        from querywise.api.embedded import prepare, start_api
+        from sql_analyst.api.embedded import prepare, start_api
 
         url = start_api(prepare())
     return ApiClient(url)
@@ -150,7 +150,7 @@ def show_result(resp: AskResponse, key: int) -> None:
             st.download_button(
                 "Download CSV",
                 df.to_csv(index=False).encode("utf-8-sig"),  # the BOM makes Excel read accents
-                file_name="querywise.csv",
+                file_name="result.csv",
                 mime="text/csv",
                 key=f"csv{key}",
             )
@@ -198,7 +198,7 @@ def show_answer(resp: AskResponse | str, key: int, is_last: bool) -> None:
 
 def sidebar() -> None:
     with st.sidebar:
-        st.title("querywise")
+        st.title("Text-to-SQL Analyst")
         st.write(
             "Ask about 99,441 orders from Olist, a Brazilian online marketplace, 2016 to 2018."
         )
@@ -224,7 +224,7 @@ def sidebar() -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="querywise", page_icon=":material/query_stats:")
+    st.set_page_config(page_title="Text-to-SQL Analyst", page_icon=":material/query_stats:")
     if "turns" not in st.session_state:
         new_conversation()
     sidebar()

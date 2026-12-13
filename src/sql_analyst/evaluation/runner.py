@@ -15,13 +15,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from querywise.agent.graph import AgentResponse, answer_clarification, ask, build_graph
-from querywise.agent.state import AgentDeps
-from querywise.db.connection import connect_readonly
-from querywise.db.executor import QueryError, execute_query
-from querywise.evaluation.compare import compare_results
-from querywise.evaluation.items import EvalItem
-from querywise.evaluation.metrics import EvalRecord, FailureCategory
+from sql_analyst.agent.graph import AgentResponse, answer_clarification, ask, build_graph
+from sql_analyst.agent.state import AgentDeps
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.executor import QueryError, execute_query
+from sql_analyst.evaluation.compare import compare_results
+from sql_analyst.evaluation.items import EvalItem
+from sql_analyst.evaluation.metrics import EvalRecord, FailureCategory
 
 GOLD_MAX_ROWS = 100_000
 GOLD_TIMEOUT_S = 60.0

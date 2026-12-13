@@ -6,11 +6,11 @@ from datetime import date
 
 import pytest
 
-from querywise.config import get_settings
-from querywise.db.build import spec_schema
-from querywise.db.schema import introspect
-from querywise.semantic.glossary import Glossary, load_glossary
-from querywise.semantic.linking import link_schema
+from sql_analyst.config import get_settings
+from sql_analyst.db.build import spec_schema
+from sql_analyst.db.schema import introspect
+from sql_analyst.semantic.glossary import Glossary, load_glossary
+from sql_analyst.semantic.linking import link_schema
 
 
 @pytest.fixture(scope="module")
@@ -169,7 +169,7 @@ def test_plural_y_forms_match(glossary: Glossary) -> None:
 
 
 def test_averages_by_item_level_groups_get_the_once_per_order_rule() -> None:
-    from querywise.config import get_settings
+    from sql_analyst.config import get_settings
 
     glossary = load_glossary(get_settings().glossary_path)
 

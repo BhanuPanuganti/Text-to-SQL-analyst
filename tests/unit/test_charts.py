@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from querywise.analysis.charts import MAX_BARS, SERIES, choose_chart, render_chart
+from sql_analyst.analysis.charts import MAX_BARS, SERIES, choose_chart, render_chart
 
 TIME = pd.DataFrame({"month": ["2017-02", "2017-01", "2017-03"], "order_count": [1780, 800, 2682]})
 CATEGORY = pd.DataFrame({"category": ["a", "b", "c"], "revenue": [5.0, 30.0, 10.0]})

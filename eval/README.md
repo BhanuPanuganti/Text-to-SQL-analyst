@@ -68,7 +68,7 @@ predicted SQL and Langfuse trace id), `summary.json` and `report.md`.
   Ambiguous items are answered with their `expected_clarification`.
 - **Number check** pass rate: narratives whose every number matched a fact.
 - **Latency** p50/p95 and **cost per correct answer** at list prices (free tiers cost
-  $0; prices in `src/querywise/llm/cost.py`).
+  $0; prices in `src/sql_analyst/llm/cost.py`).
 
 ## Ablation ladder
 

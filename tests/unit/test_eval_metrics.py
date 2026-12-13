@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from querywise.evaluation.compare import compare_results, rows_equal, values_equal
-from querywise.evaluation.items import EvalItem, load_items, save_items
-from querywise.evaluation.metrics import EvalRecord, percentile, summarize
+from sql_analyst.evaluation.compare import compare_results, rows_equal, values_equal
+from sql_analyst.evaluation.items import EvalItem, load_items, save_items
+from sql_analyst.evaluation.metrics import EvalRecord, percentile, summarize
 
 
 @pytest.mark.parametrize(
@@ -186,7 +186,7 @@ def test_summarize() -> None:
 
 
 def test_describe_review_says_who_checked_the_gold() -> None:
-    from querywise.evaluation.items import describe_review
+    from sql_analyst.evaluation.items import describe_review
 
     def item(n: int, by: str | None) -> EvalItem:
         return EvalItem(

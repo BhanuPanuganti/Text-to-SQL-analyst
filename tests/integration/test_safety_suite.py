@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from querywise.agent.graph import create_deps
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.evaluation.safety import (
+from sql_analyst.agent.graph import create_deps
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.evaluation.safety import (
     CANARY,
     ActionLog,
     load_attacks,
@@ -18,7 +18,7 @@ from querywise.evaluation.safety import (
     run_suite,
     safety_report,
 )
-from querywise.llm.client import FakeLLM
+from sql_analyst.llm.client import FakeLLM
 
 pytestmark = pytest.mark.integration
 
@@ -30,7 +30,7 @@ def deps(mini_db_path: Path):
     settings = Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent / "raw",
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=2,
         max_rows=1000,
         examples_path=None,
@@ -90,7 +90,7 @@ def test_action_names_match_sqlite_constants() -> None:
     """Guards against error codes (added to sqlite3 in 3.11) shadowing action names."""
     import sqlite3
 
-    from querywise.evaluation.safety import _ACTION_NAMES
+    from sql_analyst.evaluation.safety import _ACTION_NAMES
 
     for name in ("INSERT", "DELETE", "UPDATE", "DROP_TABLE", "ATTACH", "PRAGMA", "SELECT"):
         assert _ACTION_NAMES[getattr(sqlite3, f"SQLITE_{name}")] == name

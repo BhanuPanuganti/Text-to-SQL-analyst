@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from querywise.config import Settings
+from sql_analyst.config import Settings
 
 
 class LLMError(RuntimeError):

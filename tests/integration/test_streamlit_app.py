@@ -8,11 +8,11 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from querywise.api import client as client_module
-from querywise.api import embedded
-from querywise.api.client import ApiError
-from querywise.api.schemas import AskResponse
-from querywise.config import PROJECT_ROOT
+from sql_analyst.api import client as client_module
+from sql_analyst.api import embedded
+from sql_analyst.api.client import ApiError
+from sql_analyst.api.schemas import AskResponse
+from sql_analyst.config import PROJECT_ROOT
 
 pytestmark = pytest.mark.integration
 
@@ -62,7 +62,7 @@ def api(monkeypatch):
     st.cache_resource.clear()
     FakeApi.replies, FakeApi.calls = [], []
     monkeypatch.setattr(client_module, "ApiClient", FakeApi)
-    monkeypatch.setenv("QW_API_URL", "http://api")  # don't start a real one
+    monkeypatch.setenv("ANALYST_API_URL", "http://api")  # don't start a real one
     yield FakeApi
     st.cache_resource.clear()
 
@@ -149,7 +149,7 @@ def test_startup_failure_hides_the_cause(monkeypatch) -> None:
         raise ValueError("secret detail")
 
     st.cache_resource.clear()
-    monkeypatch.delenv("QW_API_URL", raising=False)
+    monkeypatch.delenv("ANALYST_API_URL", raising=False)
     monkeypatch.setattr(embedded, "prepare", broken)
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not app.exception and "couldn't start" in app.error[0].value

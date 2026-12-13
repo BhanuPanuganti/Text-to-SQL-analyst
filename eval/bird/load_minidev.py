@@ -2,7 +2,7 @@
 
     python eval/bird/load_minidev.py [data/bird]
 
-Download instructions: src/querywise/evaluation/bird.py. To evaluate:
+Download instructions: src/sql_analyst/evaluation/bird.py. To evaluate:
     python eval/run_eval.py --suite bird --limit 100
 """
 
@@ -12,8 +12,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from querywise.config import PROJECT_ROOT
-from querywise.evaluation.bird import load_minidev, minidev_paths
+from sql_analyst.config import PROJECT_ROOT
+from sql_analyst.evaluation.bird import load_minidev, minidev_paths
 
 DEFAULT_ROOT = PROJECT_ROOT / "data" / "bird"
 

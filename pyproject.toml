@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "querywise"
+name = "sql-analyst"
 version = "0.1.0"
 description = "An AI data analyst for a SQLite e-commerce database (Olist)."
 readme = "README.md"
@@ -38,19 +38,19 @@ app = [
     "streamlit>=1.65",  # st.bottom
 ]
 dev = [
-    "querywise[app]",
+    "sql-analyst[app]",
     "pytest>=8",
     "ruff==0.17.6",  # pinned: format output changes between versions
 ]
 
 [project.scripts]
-querywise = "querywise.cli:main"
+sql-analyst = "sql_analyst.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-querywise = ["semantic/*.yaml", "agent/prompts/*.md", "retrieval/*.jsonl"]
+sql_analyst = ["semantic/*.yaml", "agent/prompts/*.md", "retrieval/*.jsonl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

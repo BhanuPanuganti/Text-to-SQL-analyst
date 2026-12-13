@@ -11,7 +11,7 @@ flowchart LR
 ```
 
 The web app holds no logic about data: it sends text to the API and draws what comes back. The
-command line (`querywise`) uses the same agent without the API.
+command line (`sql-analyst`) uses the same agent without the API.
 
 ## The agent
 
@@ -42,7 +42,7 @@ An empty result whose filters are valid skips the analysis and is answered "no m
 
 ## Where things live
 
-| Folder (`src/querywise/`) | Job |
+| Folder (`src/sql_analyst/`) | Job |
 |---|---|
 | `agent/` | the graph, its nodes and prompts; nodes stay thin |
 | `sql/` | guard, SQL extraction, probes for filter values |

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 
-from querywise.api.schemas import AskResponse, HealthResponse
+from sql_analyst.api.schemas import AskResponse, HealthResponse
 
 TIMEOUT_S = 180.0  # rate-limit waits and repairs can make one question slow
 

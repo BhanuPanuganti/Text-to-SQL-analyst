@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from querywise.db.build import TABLES, BuildError, TableSpec, build_database
+from sql_analyst.db.build import TABLES, BuildError, TableSpec, build_database
 
 DATASET_URL = "https://www.kaggle.com/api/v1/datasets/download/olistbr/brazilian-ecommerce"
 log = logging.getLogger(__name__)

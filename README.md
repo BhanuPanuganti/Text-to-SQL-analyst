@@ -1,7 +1,10 @@
-# querywise
+# Text-to-SQL Analyst
 
 An AI data analyst for the Olist Brazilian e-commerce database (SQLite). Ask a business
 question in plain English and get a short narrative, a chart, the SQL and the data.
+
+**[Try the live demo](https://text-to-sql-analyst-d4i5ebpib5mrdu5rulxqzn.streamlit.app/)**
+(free hosting: if it's asleep, wake it and give it a minute or two)
 
 ![Asking a question, answering the clarifying question, reading the SQL and asking a follow-up](docs/images/demo.gif)
 
@@ -39,24 +42,24 @@ streamlit run app/streamlit_app.py
 ```
 
 The app opens at http://localhost:8501 and runs the API inside itself. To run the API on its own,
-start it with `uvicorn querywise.api.main:app --port 8000` (interactive docs at
-http://localhost:8000/docs) and set `QW_API_URL=http://127.0.0.1:8000` for the app.
+start it with `uvicorn sql_analyst.api.main:app --port 8000` (interactive docs at
+http://localhost:8000/docs) and set `ANALYST_API_URL=http://127.0.0.1:8000` for the app.
 
 Putting it online for free: [`docs/deploy.md`](docs/deploy.md). Or use Docker, at
 http://localhost:7860 (build the database first):
 
 ```powershell
-docker build -t querywise .
-docker run --rm -p 7860:7860 --env-file .env querywise
+docker build -t sql-analyst .
+docker run --rm -p 7860:7860 --env-file .env sql-analyst
 ```
 
 ## Use the command line
 
 ```powershell
-querywise "Top 5 product categories by revenue"
-querywise -v "Average review score by seller state"   # also shows tables, terms, tokens
-querywise --chart chart.html "Monthly orders in 2017"  # also save the chart
-querywise                                              # interactive mode, with follow-ups
+sql-analyst "Top 5 product categories by revenue"
+sql-analyst -v "Average review score by seller state"   # also shows tables, terms, tokens
+sql-analyst --chart chart.html "Monthly orders in 2017"  # also save the chart
+sql-analyst                                            # interactive mode, with follow-ups
 ```
 
 In interactive mode, questions form one conversation: ask "Revenue by month in 2018",
@@ -96,7 +99,7 @@ follow-up? -> link schema -> clarify? (ambiguous: ask, e.g. "customer or seller 
   are interactive in the app.
 
 Business definitions and clarification rules live in
-[`src/querywise/semantic/glossary.yaml`](src/querywise/semantic/glossary.yaml).
+[`src/sql_analyst/semantic/glossary.yaml`](src/sql_analyst/semantic/glossary.yaml).
 
 ## Tests and lint
 
@@ -113,11 +116,11 @@ Kaggle download.
 
 LLM-written SQL passes these layers:
 
-1. **SQL guard** (`src/querywise/sql/guard.py`) parses the query into a syntax tree with
+1. **SQL guard** (`src/sql_analyst/sql/guard.py`) parses the query into a syntax tree with
    SQLGlot. It allows exactly one SELECT (CTEs and set operations are fine) and rejects
    write, DDL and admin nodes anywhere in the tree. It also blocks dangerous functions,
    checks every table and column against the schema and enforces a row limit.
-2. **Read-only database connection** (`src/querywise/db/connection.py`): `mode=ro` plus
+2. **Read-only database connection** (`src/sql_analyst/db/connection.py`): `mode=ro` plus
    `PRAGMA query_only=ON`, with a wall-clock timeout in the executor.
 3. **Function rules**: file/extension functions and `randomblob`/`zeroblob` are blocked,
    and `printf`/`format` need a literal format with small widths (both bombs were found
@@ -153,7 +156,7 @@ python eval/run_eval.py --suite bird --limit 100               # other databases
 
 Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in `.env` (free account at
 cloud.langfuse.com) to see every question as a trace: one span per agent step and one
-generation per LLM call, with tokens and cost. `querywise -v` prints the trace id.
+generation per LLM call, with tokens and cost. `sql-analyst -v` prints the trace id.
 
 Design decisions are recorded in [`docs/decisions/`](docs/decisions/).
 

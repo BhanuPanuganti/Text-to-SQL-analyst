@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from querywise.analysis.insights import compute_insights, fmt, fmt_pct, profile
+from sql_analyst.analysis.insights import compute_insights, fmt, fmt_pct, profile
 
 
 def _kinds(ins) -> list[str]:

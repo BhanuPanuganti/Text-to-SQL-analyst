@@ -1,6 +1,6 @@
 """LLM access behind one small interface."""
 
-from querywise.llm.client import (
+from sql_analyst.llm.client import (
     FakeLLM,
     FallbackClient,
     LLMClient,

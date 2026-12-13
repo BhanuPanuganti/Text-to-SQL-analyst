@@ -47,7 +47,7 @@ deliberate attacks.
    cost. With no keys set, a no-op tracer is used, so tests and offline runs need
    nothing. Every eval record stores its trace id.
 9. **Cost at list prices, computed by us.** `llm/cost.py` holds per-model prices per
-   1M tokens (overridable with `QW_PRICES`); Gemini's thinking tokens count as output.
+   1M tokens (overridable with `ANALYST_PRICES`); Gemini's thinking tokens count as output.
    Free-tier calls cost $0 in reality; the reported cost is what the same traffic would
    cost on a paid tier. A model without a price reports `None`, never a guess.
 10. **Rate limits wait instead of failing.** The fallback client still fails over

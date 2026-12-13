@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from querywise import cli
-from querywise.agent.graph import ask, build_graph, create_deps
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.llm.client import FakeLLM
+from sql_analyst import cli
+from sql_analyst.agent.graph import answer_clarification, ask, build_graph, create_deps
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.llm.client import FakeLLM
 
 pytestmark = pytest.mark.integration
 
@@ -26,7 +26,7 @@ def settings(mini_db_path: Path) -> Settings:
     return Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent / "raw",
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=5,
         max_rows=1000,
     )
@@ -128,7 +128,7 @@ def test_cli_saves_chart_html(settings, monkeypatch, capsys, tmp_path) -> None:
     out_file = tmp_path / "chart.html"
     fake = FakeLLM(scripted(sql=[STATUS_SQL], narrate=["2 of 3 orders were delivered."]))
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: fake)
+    monkeypatch.setattr("sql_analyst.agent.graph.build_client", lambda s: fake)
     assert cli.main(["--chart", str(out_file), "Orders by status"]) == 0
     assert f"chart saved to {out_file}" in capsys.readouterr().out
     html = out_file.read_text(encoding="utf-8")
@@ -136,6 +136,28 @@ def test_cli_saves_chart_html(settings, monkeypatch, capsys, tmp_path) -> None:
 
 
 # ----------------------------------------------------------------------------- follow-ups
+
+
+@pytest.mark.parametrize(
+    ("rewritten", "carried"),
+    [
+        ("Revenue by state in 2017", True),  # the LLM dropped the earlier choice
+        ("Revenue by customer state in 2017", False),  # the new question says which
+    ],
+)
+def test_followup_keeps_the_users_earlier_choice(settings, rewritten, carried) -> None:
+    fake = FakeLLM(
+        scripted(sql=[STATUS_SQL] * 3, narrate=["Done."] * 3, followup=[rewritten, rewritten])
+    )
+    graph = _graph(settings, fake)
+    first = ask(graph, "Revenue by state")
+    assert first.status == "needs_clarification"
+    answer_clarification(graph, first.thread_id, "Seller location")
+    for message in ("what about 2017?", "and again?"):  # it also survives a second follow-up
+        resp = ask(graph, message, first.thread_id)
+        assert resp.status == "ok"  # not asked again
+        assert ("seller's location" in (resp.clarified_question or "")) == carried
+        assert resp.interpreted_question == rewritten + (" (seller location)" if carried else "")
 
 
 def test_followup_is_rewritten_with_history(settings) -> None:
@@ -203,7 +225,7 @@ def test_cli_interactive_mode_keeps_one_conversation(settings, monkeypatch, caps
     replies = iter(["Orders by status", "only delivered ones?", "/new", "by status?", ""])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(replies))
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: fake)
+    monkeypatch.setattr("sql_analyst.agent.graph.build_client", lambda s: fake)
     assert cli.main([]) == 0
     out = capsys.readouterr().out
     assert "(understood as: How many orders were delivered?)" in out
@@ -221,6 +243,6 @@ def test_cli_interactive_mode_keeps_one_conversation(settings, monkeypatch, caps
     ],
 )
 def test_has_own_limit(sql, enforced, expected) -> None:
-    from querywise.agent.nodes import _has_own_limit
+    from sql_analyst.agent.nodes import _has_own_limit
 
     assert _has_own_limit(sql, enforced) is expected

@@ -1,6 +1,6 @@
 """FastAPI service: POST /ask, POST /clarify, GET /health.
 
-    uvicorn querywise.api.main:app --port 8000      # interactive docs at /docs
+    uvicorn sql_analyst.api.main:app --port 8000      # interactive docs at /docs
 
 FastAPI turns typed Python functions into HTTP endpoints: request bodies are validated
 against the models in ``schemas.py`` and bad ones get a 422 with the reason.
@@ -20,11 +20,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from querywise.agent.graph import AgentResponse, answer_clarification, ask, build_graph, create_deps
-from querywise.agent.state import AgentDeps
-from querywise.api.conversations import Conversations, UnknownConversation
-from querywise.api.schemas import AskRequest, AskResponse, ClarifyRequest, HealthResponse
-from querywise.config import get_settings
+from sql_analyst.agent.graph import (
+    AgentResponse,
+    answer_clarification,
+    ask,
+    build_graph,
+    create_deps,
+)
+from sql_analyst.agent.state import AgentDeps
+from sql_analyst.api.conversations import Conversations, UnknownConversation
+from sql_analyst.api.schemas import AskRequest, AskResponse, ClarifyRequest, HealthResponse
+from sql_analyst.config import get_settings
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +85,7 @@ def create_app(
         deps.tracer.flush()
 
     app = FastAPI(
-        title="querywise",
+        title="Text-to-SQL Analyst",
         description="Ask questions about the Olist e-commerce data in plain English.",
         lifespan=lifespan,
     )

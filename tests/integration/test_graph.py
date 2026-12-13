@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from querywise import cli
-from querywise.agent.graph import answer_clarification, ask, build_graph, create_deps
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.llm.client import FakeLLM, LLMError
+from sql_analyst import cli
+from sql_analyst.agent.graph import answer_clarification, ask, build_graph, create_deps
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.llm.client import FakeLLM, LLMError
 
 pytestmark = pytest.mark.integration
 
@@ -20,7 +20,7 @@ def settings(mini_db_path: Path) -> Settings:
     return Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent / "raw",
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=5,
         max_rows=1000,
     )
@@ -224,7 +224,7 @@ def test_explicit_small_limit_is_not_flagged_as_truncated(settings) -> None:
 
 def test_cli_renders_answer(settings, monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: FakeLLM([REVENUE_SQL]))
+    monkeypatch.setattr("sql_analyst.agent.graph.build_client", lambda s: FakeLLM([REVENUE_SQL]))
     assert cli.main(["-v", "Revenue by product category"]) == 0
     out = capsys.readouterr().out
     assert "Here is what the data shows" in out and "computers_accessories" in out
@@ -239,7 +239,7 @@ def test_cli_setup_error_without_keys(settings, monkeypatch, capsys) -> None:
 
 
 def test_cli_shows_fallback_errors(settings, monkeypatch, capsys) -> None:
-    from querywise.llm.client import FallbackClient
+    from sql_analyst.llm.client import FallbackClient
 
     class Down:
         name = "groq"
@@ -249,7 +249,7 @@ def test_cli_shows_fallback_errors(settings, monkeypatch, capsys) -> None:
 
     llm = FallbackClient([Down(), FakeLLM([REVENUE_SQL], name="gemini")])
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: llm)
+    monkeypatch.setattr("sql_analyst.agent.graph.build_client", lambda s: llm)
     assert cli.main(["-v", "Revenue by product category"]) == 0
     out = capsys.readouterr().out
     assert "via gemini/fake" in out
@@ -341,7 +341,9 @@ def test_threads_are_independent(settings) -> None:
 
 def test_cli_asks_and_uses_the_answer(settings, monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: FakeLLM([SELLER_STATE_SQL]))
+    monkeypatch.setattr(
+        "sql_analyst.agent.graph.build_client", lambda s: FakeLLM([SELLER_STATE_SQL])
+    )
     monkeypatch.setattr("builtins.input", lambda prompt="": "2")
     assert cli.main(["-v", "Revenue by state"]) == 0
     out = capsys.readouterr().out
@@ -353,7 +355,7 @@ def test_cli_asks_and_uses_the_answer(settings, monkeypatch, capsys) -> None:
 
 def test_cli_blank_answer_skips_the_question(settings, monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: FakeLLM([]))
+    monkeypatch.setattr("sql_analyst.agent.graph.build_client", lambda s: FakeLLM([]))
     monkeypatch.setattr("builtins.input", lambda prompt="": "")
     assert cli.main(["Revenue by state"]) == 0
     assert "question skipped" in capsys.readouterr().out
@@ -362,7 +364,7 @@ def test_cli_blank_answer_skips_the_question(settings, monkeypatch, capsys) -> N
 def test_cli_shows_repairs_in_verbose_mode(settings, monkeypatch, capsys) -> None:
     fake = FakeLLM([_sql("SELECT revenue FROM orders"), GOOD_SQL])
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
-    monkeypatch.setattr("querywise.agent.graph.build_client", lambda s: fake)
+    monkeypatch.setattr("sql_analyst.agent.graph.build_client", lambda s: fake)
     assert cli.main(["-v", "Orders by status"]) == 0
     out = capsys.readouterr().out
     assert "failed : #1 at guard: The SQL was rejected" in out
@@ -378,7 +380,7 @@ def test_cli_shows_repairs_in_verbose_mode(settings, monkeypatch, capsys) -> Non
      ([(None,), (None,)], False), ([("SP", 0)], False)],
 )  # fmt: skip
 def test_looks_empty(rows, expected) -> None:
-    from querywise.agent.nodes import looks_empty
+    from sql_analyst.agent.nodes import looks_empty
 
     assert looks_empty(rows) is expected
 

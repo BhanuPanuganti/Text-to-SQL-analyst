@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from querywise.evaluation.metrics import EvalRecord
+from sql_analyst.evaluation.metrics import EvalRecord
 
 
 def _pct(x: float | None) -> str:

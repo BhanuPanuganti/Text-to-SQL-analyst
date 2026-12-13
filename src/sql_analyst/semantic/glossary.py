@@ -90,6 +90,11 @@ class Ambiguity(BaseModel):
                 return option.clarification
         return reply
 
+    def label_of(self, clarification: str) -> str:
+        """The short option name behind a clarification; free text is returned as it is."""
+        labels = {o.clarification: o.label.lower() for o in self.options}
+        return labels.get(clarification, clarification)
+
     def payload(self) -> dict:
         """What the user is shown (and what the API returns) when asking."""
         return {

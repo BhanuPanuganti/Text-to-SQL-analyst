@@ -1,7 +1,7 @@
 # One image with the API and the web app. Build data/olist.db first (scripts/build_db.py):
 #
-#   docker build -t querywise .
-#   docker run --rm -p 7860:7860 --env-file .env querywise
+#   docker build -t sql-analyst .
+#   docker run --rm -p 7860:7860 --env-file .env sql-analyst
 #
 # API keys are passed when it runs, never stored in the image.
 FROM python:3.12-slim
@@ -13,7 +13,7 @@ WORKDIR /app
 # Slow, rarely changing layers first, so code changes rebuild in seconds.
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 COPY pyproject.toml ./
-RUN mkdir -p src/querywise && touch README.md src/querywise/__init__.py \
+RUN mkdir -p src/sql_analyst && touch README.md src/sql_analyst/__init__.py \
     && pip install --no-cache-dir -e ".[app,embeddings]"
 
 # Download the embedding model now, so starting up needs no network for it.

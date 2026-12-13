@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from querywise.analysis.number_check import check_numbers, extract_numbers
+from sql_analyst.analysis.number_check import check_numbers, extract_numbers
 
 FACTS = [293015.62, 1131875.85, 25.887, 70.58, 800.0, 2404.0, -278.0]
 TEXTS = ["order_count went from 800 in 2017-01 to 2,404 in 2017-04"]

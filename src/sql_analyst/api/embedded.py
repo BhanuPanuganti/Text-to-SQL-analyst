@@ -11,11 +11,11 @@ import time
 
 import uvicorn
 
-from querywise.agent.graph import create_deps
-from querywise.agent.state import AgentDeps
-from querywise.api.main import create_app
-from querywise.config import get_settings
-from querywise.db.download import ensure_database
+from sql_analyst.agent.graph import create_deps
+from sql_analyst.agent.state import AgentDeps
+from sql_analyst.api.main import create_app
+from sql_analyst.config import get_settings
+from sql_analyst.db.download import ensure_database
 
 
 def prepare() -> AgentDeps:
@@ -29,7 +29,7 @@ def start_api(deps: AgentDeps, timeout_s: float = 120) -> str:
     """Serve the API on a free local port and return its URL once it is ready."""
     config = uvicorn.Config(create_app(lambda: deps), host="127.0.0.1", port=0, log_level="warning")
     server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, name="querywise-api", daemon=True)
+    thread = threading.Thread(target=server.run, name="analyst-api", daemon=True)
     thread.start()
     deadline = time.monotonic() + timeout_s
     while not server.started:

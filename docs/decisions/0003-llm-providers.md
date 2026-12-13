@@ -17,10 +17,10 @@ on rate-limit/server errors. Meanwhile our fallback never got a chance to run.
 
 ## Decision
 
-- **Groq first, Gemini second** by default (`QW_LLM_PROVIDERS=groq,gemini`).
-- **30 s timeout per call** (`QW_LLM_TIMEOUT_S`), and **SDK retries off**: a failing
+- **Groq first, Gemini second** by default (`ANALYST_LLM_PROVIDERS=groq,gemini`).
+- **30 s timeout per call** (`ANALYST_LLM_TIMEOUT_S`), and **SDK retries off**: a failing
   provider fails fast, and `FallbackClient` moves to the next one.
-- Fallback errors are recorded on every response and shown by `querywise -v`, so a
+- Fallback errors are recorded on every response and shown by `sql-analyst -v`, so a
   silent failover is visible.
 
 Re-measure in the M4 evaluation (latency p50/p95 per provider) before finalising.

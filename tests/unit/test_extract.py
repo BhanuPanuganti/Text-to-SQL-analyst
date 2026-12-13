@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from querywise.sql.extract import extract_sql
+from sql_analyst.sql.extract import extract_sql
 
 
 @pytest.mark.parametrize(

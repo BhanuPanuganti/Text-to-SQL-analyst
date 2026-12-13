@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from querywise.agent.graph import ask, build_graph, create_deps
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.llm.client import FakeLLM, LLMError
-from querywise.llm.cost import Price, cost_usd, parse_prices
-from querywise.llm.metered import MeteredClient
-from querywise.observability import LangfuseTracer, Tracer, brief
+from sql_analyst.agent.graph import ask, build_graph, create_deps
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.llm.client import FakeLLM, LLMError
+from sql_analyst.llm.cost import Price, cost_usd, parse_prices
+from sql_analyst.llm.metered import MeteredClient
+from sql_analyst.observability import LangfuseTracer, Tracer, brief
 
 pytestmark = pytest.mark.integration
 
@@ -56,7 +56,7 @@ def traced(mini_db_path: Path):
     settings = Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent / "raw",
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=5,
         max_rows=1000,
     )
@@ -66,7 +66,7 @@ def traced(mini_db_path: Path):
 
 def test_trace_tree(traced, monkeypatch) -> None:
     settings, tracer, exporter, client = traced
-    monkeypatch.setenv("QW_PRICES", "fake=1/2")
+    monkeypatch.setenv("ANALYST_PRICES", "fake=1/2")
     fake = FakeLLM([SQL, "2 of 3 orders were delivered."])
     graph = build_graph(create_deps(settings, llm=fake, tracer=tracer))
     resp = ask(graph, "Orders by status")
@@ -105,7 +105,7 @@ def test_llm_error_is_marked_on_the_generation(traced) -> None:
 
 
 def test_noop_tracer_by_default(mini_db_path) -> None:
-    from querywise.observability import build_tracer
+    from sql_analyst.observability import build_tracer
 
     assert type(build_tracer(None, None)) is Tracer
     assert type(build_tracer("pk", None)) is Tracer

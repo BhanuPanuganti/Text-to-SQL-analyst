@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from querywise.agent.graph import create_deps
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.evaluation.items import EvalItem
-from querywise.evaluation.metrics import summarize
-from querywise.evaluation.report import ablation_report, run_report
-from querywise.evaluation.runner import (
+from sql_analyst.agent.graph import create_deps
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.evaluation.items import EvalItem
+from sql_analyst.evaluation.metrics import summarize
+from sql_analyst.evaluation.report import ablation_report, run_report
+from sql_analyst.evaluation.runner import (
     check_no_leakage,
     configure,
     load_records,
@@ -21,7 +21,7 @@ from querywise.evaluation.runner import (
     run_gold,
     scored,
 )
-from querywise.llm.client import FakeLLM
+from sql_analyst.llm.client import FakeLLM
 
 pytestmark = pytest.mark.integration
 
@@ -75,7 +75,7 @@ def deps(mini_db_path: Path):
     settings = Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent / "raw",
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=5,
         max_rows=1000,
         examples_path=None,
@@ -141,7 +141,7 @@ def test_ablation_configs(deps) -> None:
 
 def test_leakage_check(deps, fake_embedder) -> None:
     pytest.importorskip("faiss")
-    from querywise.retrieval.index import Example, ExampleIndex
+    from sql_analyst.retrieval.index import Example, ExampleIndex
 
     index = ExampleIndex([Example("status", "Orders per status", "SELECT 1")], fake_embedder)
     with_examples = dataclasses.replace(deps, examples=index)

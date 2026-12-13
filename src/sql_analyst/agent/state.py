@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict
 
-from querywise.db.connection import connect_readonly
-from querywise.db.schema import DatabaseSchema
-from querywise.llm.client import LLMClient
-from querywise.observability import Tracer
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.schema import DatabaseSchema
+from sql_analyst.llm.client import LLMClient
+from sql_analyst.observability import Tracer
 
 if TYPE_CHECKING:
-    from querywise.retrieval.index import ExampleIndex
-from querywise.semantic.glossary import Glossary
+    from sql_analyst.retrieval.index import ExampleIndex
+from sql_analyst.semantic.glossary import Glossary
 
 Status = Literal["ok", "empty", "error"]
 FailureStage = Literal["generate", "guard", "execute", "empty_check"]
@@ -63,6 +63,7 @@ class Turn(TypedDict):
     columns: list[str]
     preview: list[list[Any]]  # first rows
     answer: str
+    clarifications: dict[str, str]  # ambiguity name -> what the user chose
 
 
 class FactDict(TypedDict):
@@ -83,6 +84,7 @@ class AgentState(TypedDict, total=False):
     interpreted_question: str | None  # follow-up rewritten as a standalone question
     # clarification
     resolved_ambiguities: Annotated[list[str], extend_or_reset]
+    clarifications: dict[str, str]  # ambiguity name -> what the user chose
     clarified: bool
     # link_schema
     linked_tables: list[str]
@@ -125,6 +127,7 @@ class AgentState(TypedDict, total=False):
 TURN_RESET: dict[str, Any] = {
     "interpreted_question": None,
     "resolved_ambiguities": None,
+    "clarifications": {},
     "clarified": False,
     "linked_tables": [],
     "glossary_terms": [],

@@ -28,13 +28,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from querywise.config import PROJECT_ROOT, get_settings
-from querywise.db.connection import connect_readonly
-from querywise.db.executor import QueryError, execute_query
-from querywise.db.schema import introspect
-from querywise.evaluation.candidates import ambiguity_hint, assign_split, check_candidate
-from querywise.evaluation.items import EvalItem, load_items, save_items
-from querywise.semantic.glossary import load_glossary
+from sql_analyst.config import PROJECT_ROOT, get_settings
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.executor import QueryError, execute_query
+from sql_analyst.db.schema import introspect
+from sql_analyst.evaluation.candidates import ambiguity_hint, assign_split, check_candidate
+from sql_analyst.evaluation.items import EvalItem, load_items, save_items
+from sql_analyst.semantic.glossary import load_glossary
 
 OLIST = PROJECT_ROOT / "eval" / "olist"
 CANDIDATES = OLIST / "candidates.jsonl"

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from querywise.config import Settings
-from querywise.llm.client import FakeLLM, FallbackClient, LLMError, build_client
+from sql_analyst.config import Settings
+from sql_analyst.llm.client import FakeLLM, FallbackClient, LLMError, build_client
 
 
 class _Broken:
@@ -116,7 +116,7 @@ GROQ_429 = (
     ],
 )
 def test_transient_wait(exc, wait) -> None:
-    from querywise.llm.client import transient_wait
+    from sql_analyst.llm.client import transient_wait
 
     assert transient_wait(exc) == (pytest.approx(wait) if wait is not None else None)
 
@@ -188,7 +188,7 @@ def test_daily_quota_puts_provider_on_cooldown_across_calls() -> None:
 
 
 def test_errors_are_short_and_redacted() -> None:
-    from querywise.llm.client import brief_error
+    from sql_analyst.llm.client import brief_error
 
     exc = RuntimeError("Rate limit in organization `org_01abcdefghijk` ... " + "x" * 1000)
     text = brief_error(exc)

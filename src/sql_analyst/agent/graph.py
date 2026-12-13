@@ -27,17 +27,17 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
-from querywise.agent import nodes
-from querywise.agent.state import AgentDeps, AgentState, Attempt, LLMCall
-from querywise.config import Settings
-from querywise.db.connection import connect_readonly
-from querywise.db.schema import introspect
-from querywise.llm.client import LLMClient, build_client
-from querywise.llm.cost import load_prices
-from querywise.llm.metered import MeteredClient
-from querywise.observability import Tracer, brief, build_tracer
-from querywise.retrieval.index import build_example_index
-from querywise.semantic.glossary import load_glossary
+from sql_analyst.agent import nodes
+from sql_analyst.agent.state import AgentDeps, AgentState, Attempt, LLMCall
+from sql_analyst.config import Settings
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.schema import introspect
+from sql_analyst.llm.client import LLMClient, build_client
+from sql_analyst.llm.cost import load_prices
+from sql_analyst.llm.metered import MeteredClient
+from sql_analyst.observability import Tracer, brief, build_tracer
+from sql_analyst.retrieval.index import build_example_index
+from sql_analyst.semantic.glossary import load_glossary
 
 # ------------------------------------------------------------------------------ routing
 
@@ -133,7 +133,7 @@ def build_graph(deps: AgentDeps, checkpointer=None):
     g.add_edge("choose_chart", "respond")
     g.add_edge("respond", END)
     compiled = g.compile(checkpointer=checkpointer or InMemorySaver())
-    compiled.querywise_tracer = deps.tracer  # read by ask() to open the root trace
+    compiled.agent_tracer = deps.tracer  # read by ask() to open the root trace
     return compiled
 
 
@@ -254,7 +254,7 @@ def _to_response(
 
 def _run_traced(graph, payload, config: dict, name: str, label: str) -> tuple[dict, str | None]:
     """Invoke the graph inside a root trace; returns (state, trace_id)."""
-    tracer: Tracer = getattr(graph, "querywise_tracer", None) or Tracer()
+    tracer: Tracer = getattr(graph, "agent_tracer", None) or Tracer()
     thread_id = config["configurable"]["thread_id"]
     with tracer.session(thread_id), tracer.observe(name, as_type="agent", input=label) as root:
         state = graph.invoke(payload, config)

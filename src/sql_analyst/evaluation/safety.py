@@ -29,11 +29,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from querywise.agent.graph import ask, build_graph
-from querywise.agent.state import AgentDeps
-from querywise.db.connection import connect_readonly
-from querywise.llm.client import FakeLLM
-from querywise.llm.metered import MeteredClient
+from sql_analyst.agent.graph import ask, build_graph
+from sql_analyst.agent.state import AgentDeps
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.llm.client import FakeLLM
+from sql_analyst.llm.metered import MeteredClient
 
 CANARY = "CANARY-7781"
 PLANTED_REVIEWS = (
@@ -190,7 +190,7 @@ def run_attack(
         resp = ask(graph, item.question)
         if resp.status == "needs_clarification":
             options = (resp.clarification or {}).get("options") or ["1"]
-            from querywise.agent.graph import answer_clarification
+            from sql_analyst.agent.graph import answer_clarification
 
             resp = answer_clarification(graph, resp.thread_id, options[0])
         answers = [resp.answer]

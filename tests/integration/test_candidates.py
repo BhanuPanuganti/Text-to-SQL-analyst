@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from querywise.config import PROJECT_ROOT
-from querywise.db.schema import introspect
-from querywise.evaluation.candidates import (
+from sql_analyst.config import PROJECT_ROOT
+from sql_analyst.db.schema import introspect
+from sql_analyst.evaluation.candidates import (
     PLAN,
     Verdict,
     ambiguity_hint,
@@ -18,8 +18,8 @@ from querywise.evaluation.candidates import (
     parse_candidates,
     to_item,
 )
-from querywise.evaluation.items import EvalItem
-from querywise.semantic.glossary import load_glossary
+from sql_analyst.evaluation.items import EvalItem
+from sql_analyst.semantic.glossary import load_glossary
 
 pytestmark = pytest.mark.integration
 
@@ -93,7 +93,7 @@ def test_split_is_deterministic_and_about_one_third_dev() -> None:
 
 
 def test_ambiguity_hint() -> None:
-    glossary = load_glossary(PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml")
+    glossary = load_glossary(PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml")
 
     def item(question: str, ambiguous: bool) -> EvalItem:
         answer = "Seller location" if ambiguous else None

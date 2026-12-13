@@ -5,7 +5,7 @@ Status: accepted (M5)
 ## Decisions
 
 1. **The app only talks to the API, over HTTP.** The API is the single way in, and another client
-   could replace the app. Without `QW_API_URL`, the app starts the API in a background thread,
+   could replace the app. Without `ANALYST_API_URL`, the app starts the API in a background thread,
    because free hosts run one program, not two.
 2. **An unanswered question is HTTP 200 with `status: "error"`.** HTTP errors are kept for bad
    requests (422), unknown conversations (404) and replies nobody asked for (409).

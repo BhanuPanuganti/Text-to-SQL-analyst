@@ -7,12 +7,12 @@ what "cost per successful query" in the eval report means.
 Checked 2026-12-09. Verify before quoting a number:
 * Groq openai/gpt-oss-120b: most listings and Groq's docs (Oct 2026) say $0.15 in /
   $0.60 out. One report says Groq raised it to $0.33 / $0.71 on 2026-12-01; not
-  confirmed on https://groq.com/pricing. Override with QW_PRICES if it changed.
+  confirmed on https://groq.com/pricing. Override with ANALYST_PRICES if it changed.
 * Gemini 3.8 Flash: $0.75 in / $3.75 out (intro rate until 2026-12-31; $1.50 / $7.50
   from 2027-01-01). Thinking tokens bill as output. https://ai.google.dev/pricing
 
 Override or add models without a code change:
-    QW_PRICES="openai/gpt-oss-120b=0.33/0.71,gemini-3.8-flash=1.50/7.50"
+    ANALYST_PRICES="openai/gpt-oss-120b=0.33/0.71,gemini-3.8-flash=1.50/7.50"
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def parse_prices(spec: str) -> dict[str, Price]:
 
 
 def load_prices() -> dict[str, Price]:
-    return {**DEFAULT_PRICES, **parse_prices(os.getenv("QW_PRICES", ""))}
+    return {**DEFAULT_PRICES, **parse_prices(os.getenv("ANALYST_PRICES", ""))}
 
 
 def cost_usd(

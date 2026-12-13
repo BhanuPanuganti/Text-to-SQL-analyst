@@ -10,18 +10,18 @@ import pandas as pd
 import sqlglot
 from langgraph.types import interrupt
 
-from querywise.agent.prompts import load_prompt
-from querywise.agent.state import TURN_RESET, AgentDeps, AgentState, Attempt, LLMCall, Turn
-from querywise.analysis.charts import choose_chart, render_chart
-from querywise.analysis.insights import compute_insights
-from querywise.analysis.number_check import check_numbers
-from querywise.db.executor import QueryError, execute_query
-from querywise.llm.client import LLMError, LLMResponse
-from querywise.semantic.followup import looks_like_followup
-from querywise.semantic.linking import EXCLUDED_FROM_FALLBACK, link_schema
-from querywise.sql.extract import extract_sql
-from querywise.sql.guard import guard_sql
-from querywise.sql.probes import check_empty_result
+from sql_analyst.agent.prompts import load_prompt
+from sql_analyst.agent.state import TURN_RESET, AgentDeps, AgentState, Attempt, LLMCall, Turn
+from sql_analyst.analysis.charts import choose_chart, render_chart
+from sql_analyst.analysis.insights import compute_insights
+from sql_analyst.analysis.number_check import check_numbers
+from sql_analyst.db.executor import QueryError, execute_query
+from sql_analyst.llm.client import LLMError, LLMResponse
+from sql_analyst.semantic.followup import looks_like_followup
+from sql_analyst.semantic.linking import EXCLUDED_FROM_FALLBACK, link_schema
+from sql_analyst.sql.extract import extract_sql
+from sql_analyst.sql.guard import guard_sql
+from sql_analyst.sql.probes import check_empty_result
 
 # Errors that mean the model needed a table/column it wasn't shown.
 _SCHEMA_ERROR_MARKERS = (
@@ -85,9 +85,23 @@ def resolve_followup_node(state: AgentState, deps: AgentDeps) -> dict:
         return {}  # not fatal: carry on with the message as typed
     rewritten = " ".join(resp.text.strip().strip('"').split())
     update: dict = {"llm_calls": [_llm_call("resolve_followup", resp)]}
-    if rewritten and rewritten != message:
-        update |= {"question": rewritten, "interpreted_question": rewritten}
-    return update
+    if not rewritten or rewritten == message:
+        return update
+    # The LLM is told to keep earlier clarifications but sometimes drops one. Don't ask the
+    # user the same thing twice: carry over whatever the new question leaves open.
+    question, interpreted, kept = rewritten, rewritten, {}
+    for ambiguity in deps.glossary.ambiguities if deps.use_glossary else ():
+        choice = history[-1]["clarifications"].get(ambiguity.name)
+        if choice and ambiguity.applies_to(rewritten):
+            kept[ambiguity.name] = choice
+            question += f"\nClarification: {choice}"
+            interpreted += f" ({ambiguity.label_of(choice)})"
+    return update | {
+        "question": question,
+        "interpreted_question": interpreted,
+        "resolved_ambiguities": list(kept),
+        "clarifications": kept,
+    }
 
 
 def link_schema_node(state: AgentState, deps: AgentDeps) -> dict:
@@ -119,6 +133,7 @@ def clarify_node(state: AgentState, deps: AgentDeps) -> dict:
     return {
         "question": f"{state['question']}\nClarification: {clarification}",
         "resolved_ambiguities": [ambiguity.name],
+        "clarifications": state.get("clarifications", {}) | {ambiguity.name: clarification},
         "clarified": True,
     }
 
@@ -408,5 +423,6 @@ def respond_node(state: AgentState, deps: AgentDeps) -> dict:
         columns=list(state.get("columns", [])),
         preview=[list(r) for r in state.get("rows", [])[:5]],
         answer=answer,
+        clarifications=state.get("clarifications", {}),
     )
     return {"answer": answer, "history": [turn]}

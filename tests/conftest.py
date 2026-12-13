@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from querywise.db.build import build_database, spec_schema
-from querywise.db.connection import connect_readonly
+from sql_analyst.db.build import build_database, spec_schema
+from sql_analyst.db.connection import connect_readonly
 
 # Rows use the *source* CSV headers, including Olist's "lenght" typos.
 MINI_OLIST: dict[str, list[dict[str, str]]] = {

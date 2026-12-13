@@ -17,10 +17,10 @@ import json
 import sys
 import time
 
-from querywise.config import PROJECT_ROOT, get_settings
-from querywise.db.connection import connect_readonly
-from querywise.db.schema import introspect
-from querywise.evaluation.candidates import (
+from sql_analyst.config import PROJECT_ROOT, get_settings
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.schema import introspect
+from sql_analyst.evaluation.candidates import (
     PLAN,
     check_candidate,
     describe_ambiguities,
@@ -28,9 +28,9 @@ from querywise.evaluation.candidates import (
     parse_candidates,
     to_item,
 )
-from querywise.evaluation.items import load_items, save_items
-from querywise.llm.client import LLMError, build_client
-from querywise.semantic.glossary import load_glossary
+from sql_analyst.evaluation.items import load_items, save_items
+from sql_analyst.llm.client import LLMError, build_client
+from sql_analyst.semantic.glossary import load_glossary
 
 OUT = PROJECT_ROOT / "eval" / "olist" / "candidates.jsonl"
 PROGRESS = OUT.with_suffix(".progress.json")

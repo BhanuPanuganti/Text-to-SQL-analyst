@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from querywise.llm.client import LLMClient, LLMError, LLMResponse
-from querywise.llm.cost import Price, cost_usd
-from querywise.observability import Tracer, brief
+from sql_analyst.llm.client import LLMClient, LLMError, LLMResponse
+from sql_analyst.llm.cost import Price, cost_usd
+from sql_analyst.observability import Tracer, brief
 
 
 @dataclass

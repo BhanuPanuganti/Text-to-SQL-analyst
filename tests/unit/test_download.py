@@ -11,8 +11,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from querywise.config import PROJECT_ROOT
-from querywise.db.download import DATASET_URL, DownloadError, download_csvs, ensure_database
+from sql_analyst.config import PROJECT_ROOT
+from sql_analyst.db.download import DATASET_URL, DownloadError, download_csvs, ensure_database
 from tests.conftest import write_mini_csvs
 
 

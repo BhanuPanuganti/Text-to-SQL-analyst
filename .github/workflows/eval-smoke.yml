@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: data/olist.db
-          key: olist-db-${{ hashFiles('src/querywise/db/build.py') }}
+          key: olist-db-${{ hashFiles('src/sql_analyst/db/build.py') }}
       - name: Download the Olist CSVs from Kaggle and build the database
         if: steps.db-cache.outputs.cache-hit != 'true'
         run: python scripts/build_db.py --download

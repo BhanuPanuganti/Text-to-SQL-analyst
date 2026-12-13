@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from querywise.db.build import TABLES, BuildError, build_database, spec_schema
-from querywise.db.connection import connect_readonly
-from querywise.db.executor import QueryError, QueryTimeoutError, execute_query
-from querywise.db.schema import introspect
+from sql_analyst.db.build import TABLES, BuildError, build_database, spec_schema
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.executor import QueryError, QueryTimeoutError, execute_query
+from sql_analyst.db.schema import introspect
 
 from ..conftest import write_mini_csvs
 

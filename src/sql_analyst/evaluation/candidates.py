@@ -16,12 +16,12 @@ from typing import Any
 
 import sqlglot
 
-from querywise.agent.nodes import looks_empty
-from querywise.db.executor import QueryError, execute_query
-from querywise.evaluation.items import EvalItem
-from querywise.semantic.glossary import Glossary
-from querywise.sql.guard import guard_sql
-from querywise.sql.probes import check_empty_result
+from sql_analyst.agent.nodes import looks_empty
+from sql_analyst.db.executor import QueryError, execute_query
+from sql_analyst.evaluation.items import EvalItem
+from sql_analyst.semantic.glossary import Glossary
+from sql_analyst.sql.guard import guard_sql
+from sql_analyst.sql.probes import check_empty_result
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from querywise.sql.probes import FilterLiteral, check_empty_result, extract_filter_literals
+from sql_analyst.sql.probes import FilterLiteral, check_empty_result, extract_filter_literals
 
 
 def _lits(sql: str, schema) -> set[tuple[str, str, str, str]]:

@@ -1,9 +1,9 @@
 """Command-line interface.
 
-querywise "Top 5 product categories by revenue last quarter"
-querywise            # interactive: ask questions until an empty line / Ctrl+C
-querywise -v "..."   # also show tables, glossary terms, repair attempts and LLM usage
-querywise --chart out.html "..."   # also save the chart as an interactive HTML file
+sql-analyst "Top 5 product categories by revenue last quarter"
+sql-analyst            # interactive: ask questions until an empty line / Ctrl+C
+sql-analyst -v "..."   # also show tables, glossary terms, repair attempts and LLM usage
+sql-analyst --chart out.html "..."   # also save the chart as an interactive HTML file
 
 In interactive mode the questions form one conversation, so follow-ups work:
 "revenue by month in 2018" then "what about 2017?". Type /new to start over.
@@ -20,9 +20,15 @@ from pathlib import Path
 
 import pandas as pd
 
-from querywise.agent.graph import AgentResponse, answer_clarification, ask, build_graph, create_deps
-from querywise.config import get_settings
-from querywise.llm.client import LLMError
+from sql_analyst.agent.graph import (
+    AgentResponse,
+    answer_clarification,
+    ask,
+    build_graph,
+    create_deps,
+)
+from sql_analyst.config import get_settings
+from sql_analyst.llm.client import LLMError
 
 PREVIEW_ROWS = 20
 
@@ -116,7 +122,7 @@ def run_question(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="querywise", description="Ask the Olist database.")
+    parser = argparse.ArgumentParser(prog="sql-analyst", description="Ask the Olist database.")
     parser.add_argument("question", nargs="*", help="question (omit for interactive mode)")
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--chart", type=Path, metavar="FILE.html", help="save the chart here")
@@ -131,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(graph, args)
     finally:
-        graph.querywise_tracer.flush()  # send any buffered Langfuse spans before exit
+        graph.agent_tracer.flush()  # send any buffered Langfuse spans before exit
 
 
 def _run(graph, args: argparse.Namespace) -> int:

@@ -9,13 +9,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from querywise.agent.graph import create_deps
-from querywise.api.client import ApiClient, ApiError
-from querywise.api.conversations import Conversations, UnknownConversation
-from querywise.api.embedded import start_api
-from querywise.api.main import create_app
-from querywise.config import PROJECT_ROOT, Settings
-from querywise.llm.client import FakeLLM
+from sql_analyst.agent.graph import create_deps
+from sql_analyst.api.client import ApiClient, ApiError
+from sql_analyst.api.conversations import Conversations, UnknownConversation
+from sql_analyst.api.embedded import start_api
+from sql_analyst.api.main import create_app
+from sql_analyst.config import PROJECT_ROOT, Settings
+from sql_analyst.llm.client import FakeLLM
 
 pytestmark = pytest.mark.integration
 
@@ -44,7 +44,7 @@ def make_deps(mini_db_path: Path):
     settings = Settings(
         db_path=mini_db_path,
         raw_dir=mini_db_path.parent,
-        glossary_path=PROJECT_ROOT / "src" / "querywise" / "semantic" / "glossary.yaml",
+        glossary_path=PROJECT_ROOT / "src" / "sql_analyst" / "semantic" / "glossary.yaml",
         query_timeout_s=5,
         max_rows=1000,
     )

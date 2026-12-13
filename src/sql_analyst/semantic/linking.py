@@ -17,8 +17,8 @@ import re
 from collections import deque
 from dataclasses import dataclass
 
-from querywise.db.schema import DatabaseSchema
-from querywise.semantic.glossary import Glossary, GlossaryTerm
+from sql_analyst.db.schema import DatabaseSchema
+from sql_analyst.semantic.glossary import Glossary, GlossaryTerm
 
 # Large, many-to-many, almost never needed: only included when asked for explicitly.
 EXCLUDED_FROM_FALLBACK = frozenset({"geolocation"})

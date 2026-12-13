@@ -13,11 +13,11 @@ import json
 import sys
 from pathlib import Path
 
-from querywise.config import PROJECT_ROOT
-from querywise.evaluation.items import load_items
+from sql_analyst.config import PROJECT_ROOT
+from sql_analyst.evaluation.items import load_items
 
 DEV = PROJECT_ROOT / "eval" / "olist" / "dev.jsonl"
-OUT = PROJECT_ROOT / "src" / "querywise" / "retrieval" / "examples.jsonl"
+OUT = PROJECT_ROOT / "src" / "sql_analyst" / "retrieval" / "examples.jsonl"
 
 
 def main(argv: list[str] | None = None) -> int:

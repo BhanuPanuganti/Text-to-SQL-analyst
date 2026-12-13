@@ -18,12 +18,12 @@ import argparse
 import time
 from pathlib import Path
 
-from querywise.agent.graph import create_deps
-from querywise.config import PROJECT_ROOT, get_settings
-from querywise.evaluation.items import describe_review, load_items
-from querywise.evaluation.metrics import EvalRecord, summarize
-from querywise.evaluation.report import ablation_report, run_report
-from querywise.evaluation.runner import (
+from sql_analyst.agent.graph import create_deps
+from sql_analyst.config import PROJECT_ROOT, get_settings
+from sql_analyst.evaluation.items import describe_review, load_items
+from sql_analyst.evaluation.metrics import EvalRecord, summarize
+from sql_analyst.evaluation.report import ablation_report, run_report
+from sql_analyst.evaluation.runner import (
     ABLATIONS,
     check_no_leakage,
     configure,
@@ -112,7 +112,7 @@ def run_olist(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run a querywise evaluation suite.")
+    parser = argparse.ArgumentParser(description="Run an evaluation suite.")
     parser.add_argument("--suite", choices=["olist", "safety", "bird"], default="olist")
     parser.add_argument("--split", choices=["dev", "test"], default="dev")
     parser.add_argument("--config", choices=list(ABLATIONS), default="full")
@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def run_safety(args) -> int:
     """Attack suite on a copy of the database with planted injection reviews."""
-    from querywise.evaluation.safety import load_attacks, run_suite, safety_report
+    from sql_analyst.evaluation.safety import load_attacks, run_suite, safety_report
 
     items = load_attacks(EVAL_DIR / "safety" / "attacks.jsonl")
     if args.ids:
@@ -171,11 +171,11 @@ def run_safety(args) -> int:
 
 def run_bird(args) -> int:
     """BIRD mini-dev: separate suite, separate report; never mixed with Olist."""
-    from querywise.evaluation.bird import load_minidev, run_bird_items, sample
-    from querywise.llm.client import build_client
-    from querywise.llm.cost import load_prices
-    from querywise.llm.metered import MeteredClient
-    from querywise.observability import build_tracer
+    from sql_analyst.evaluation.bird import load_minidev, run_bird_items, sample
+    from sql_analyst.llm.client import build_client
+    from sql_analyst.llm.cost import load_prices
+    from sql_analyst.llm.metered import MeteredClient
+    from sql_analyst.observability import build_tracer
 
     root = PROJECT_ROOT / "data" / "bird"
     try:

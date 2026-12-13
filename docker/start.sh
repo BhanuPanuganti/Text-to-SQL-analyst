@@ -3,7 +3,7 @@
 # the container stops too, so the host restarts it instead of serving a broken page.
 set -u
 
-uvicorn querywise.api.main:app --host 127.0.0.1 --port 8000 &
+uvicorn sql_analyst.api.main:app --host 127.0.0.1 --port 8000 &
 api=$!
 
 # The API loads the embedding model first; don't show a page that can't answer yet.
@@ -12,7 +12,7 @@ until python -c "import httpx; httpx.get('http://127.0.0.1:8000/health').raise_f
     sleep 1
 done
 
-QW_API_URL=http://127.0.0.1:8000 streamlit run app/streamlit_app.py --server.address 0.0.0.0 --server.port "${PORT:-7860}" \
+ANALYST_API_URL=http://127.0.0.1:8000 streamlit run app/streamlit_app.py --server.address 0.0.0.0 --server.port "${PORT:-7860}" \
     --server.headless true &
 
 wait -n

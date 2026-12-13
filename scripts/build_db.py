@@ -13,9 +13,9 @@ import sys
 import time
 from pathlib import Path
 
-from querywise.config import get_settings
-from querywise.db.build import TABLES, BuildError, build_database
-from querywise.db.download import download_csvs
+from sql_analyst.config import get_settings
+from sql_analyst.db.build import TABLES, BuildError, build_database
+from sql_analyst.db.download import download_csvs
 
 
 def _print_date_profile(db_path: Path) -> None:

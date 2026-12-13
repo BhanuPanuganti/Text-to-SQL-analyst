@@ -23,7 +23,7 @@ from typing import Literal
 import pandas as pd
 import plotly.graph_objects as go
 
-from querywise.analysis.insights import Profile, is_average, profile
+from sql_analyst.analysis.insights import Profile, is_average, profile
 
 ChartKind = Literal["none", "kpi", "line", "bar", "scatter", "table"]
 

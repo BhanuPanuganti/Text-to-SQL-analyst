@@ -21,15 +21,15 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from querywise.agent.state import AgentDeps
-from querywise.db.connection import connect_readonly
-from querywise.db.schema import introspect
-from querywise.evaluation.items import EvalItem
-from querywise.evaluation.metrics import EvalRecord
-from querywise.evaluation.runner import run
-from querywise.llm.client import LLMClient
-from querywise.observability import Tracer
-from querywise.semantic.glossary import Glossary
+from sql_analyst.agent.state import AgentDeps
+from sql_analyst.db.connection import connect_readonly
+from sql_analyst.db.schema import introspect
+from sql_analyst.evaluation.items import EvalItem
+from sql_analyst.evaluation.metrics import EvalRecord
+from sql_analyst.evaluation.runner import run
+from sql_analyst.llm.client import LLMClient
+from sql_analyst.observability import Tracer
+from sql_analyst.semantic.glossary import Glossary
 
 DIFFICULTY = {"simple": "easy", "moderate": "medium", "challenging": "hard"}
 
@@ -44,7 +44,7 @@ def load_minidev(root: Path) -> list[EvalItem]:
     if not questions.exists():
         raise FileNotFoundError(
             f"{questions} not found. Download BIRD mini-dev (see "
-            "src/querywise/evaluation/bird.py) and unzip it into data/bird/."
+            "src/sql_analyst/evaluation/bird.py) and unzip it into data/bird/."
         )
     raw = json.loads(questions.read_text(encoding="utf-8"))
     items = []
