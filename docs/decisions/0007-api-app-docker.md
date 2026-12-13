@@ -52,3 +52,11 @@ the query with the question.
 
 - No login and no limit per visitor. On a free LLM plan, a few busy visitors can use up the
   day's tokens for everyone; the app then says the model is unavailable.
+- Broad questions are the weak spot. "How did the business perform in 2017?" makes the LLM pack many
+  calculations into one query, and one can be wrong while the rest are right. On the live app it
+  reported about 2,600 repeat customers; the CSVs give 1,256. The query joined the customers to their
+  orders and then counted rows, so a customer with three orders counted three times. Revenue, orders,
+  average order value, freight, delivery time and late rate in the same answer were correct. The
+  number check passes such an answer, because the text matches the query's result. The SQL is always
+  shown, so it can be checked. Adding a glossary rule per mistake would not scale; asking for one
+  thing at a time works better.

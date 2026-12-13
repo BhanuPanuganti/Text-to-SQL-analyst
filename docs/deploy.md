@@ -1,7 +1,8 @@
 # Put the app online (Streamlit Community Cloud, free)
 
-Community Cloud runs the app straight from the GitHub repository. Every push to the branch updates
-the live app.
+Community Cloud runs the app straight from the GitHub repository. A push updates the page, but the
+agent behind it is started once and kept in memory. After a push that changes anything in `src/`,
+restart the app: **Manage app** > the three-dot menu > **Reboot app**.
 
 1. Sign in at https://share.streamlit.io with the GitHub account that owns the repository.
 2. Choose **Create app**, then say you already have one, and fill in:

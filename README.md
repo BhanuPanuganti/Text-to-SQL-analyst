@@ -145,6 +145,10 @@ questions were mostly drafted by an LLM, and the gold answers were checked by an
 person. With 107 questions the 95% interval is about 84-95%. Every failure, grouped by cause, is in
 [`eval/RESULTS.md`](eval/RESULTS.md).
 
+These scores are for the version tagged `m4`; the test was not repeated after later fixes. The test
+has specific questions only. Broad ones ("How did the business perform in 2017?") are less reliable:
+[an example of what goes wrong](docs/decisions/0007-api-app-docker.md#known-limits).
+
 How to run it is in [`eval/README.md`](eval/README.md). In short:
 
 ```powershell
