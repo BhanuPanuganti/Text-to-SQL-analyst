@@ -107,7 +107,21 @@ copy of the database, including prompt injection planted in review text.
 
 ## Evaluation and tracing
 
-See [`eval/README.md`](eval/README.md). In short:
+Accuracy on 107 held-out questions about the Olist data (`openai/gpt-oss-120b` on Groq). An answer
+is correct when its result matches the gold result; extra columns are allowed.
+
+| setup | correct | accuracy |
+|---|---|---|
+| baseline: whole schema, no glossary or examples | 48 / 107 | 44.9% |
+| + business glossary, schema linking, clarifying questions | 96 / 107 | 89.7% |
+| full system: + examples, repair, empty-result checks | 97 / 107 | **90.7%** |
+
+The glossary brings almost all of the gain; the last step's one extra answer is within noise. The
+questions were mostly drafted by an LLM, and the gold answers were checked by an LLM, not by a
+person. With 107 questions the 95% interval is about 84-95%. Every failure, grouped by cause, is in
+[`eval/RESULTS.md`](eval/RESULTS.md).
+
+How to run it is in [`eval/README.md`](eval/README.md). In short:
 
 ```powershell
 python eval/run_eval.py --suite olist --split test             # accuracy, latency, cost

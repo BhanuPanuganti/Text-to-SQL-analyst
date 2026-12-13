@@ -94,3 +94,6 @@ on 3.12 too, so the cap is tested there.
   points between ablation steps are noise; the report says so rather than ranking
   them.
 - BIRD's gold SQL has known errors; we use it as published.
+- Results and the failure analysis are in `eval/RESULTS.md`. Only `baseline`, `+glossary` and `full`
+  were run: repair was used on 1 of 107 questions, so `+examples` and `+repair` would have repeated
+  the full run almost exactly.
