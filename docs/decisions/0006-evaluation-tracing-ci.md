@@ -55,9 +55,11 @@ deliberate attacks.
     "high demand") does it wait as long as the provider asked (at most 60 s) and retry,
     up to 3 rounds. Permanent errors (bad key) fail at once.
 11. **CI**: ruff + all tests on every push (Python 3.10 and 3.12, no keys, no data).
-    A separate nightly/manual workflow downloads Olist from Kaggle, builds the
-    database, runs the safety suite and a 20-question dev eval with the real LLM, and
-    attaches the reports. It needs repository secrets.
+    A separate workflow, run by hand, downloads Olist from Kaggle, builds the database,
+    runs the safety suite and a 20-question dev eval with the real LLM, and attaches the
+    reports. The dev eval needs an LLM key as a repository secret; the safety suite
+    doesn't. It was nightly until M5; it now runs only on demand, because it would use a
+    quarter of the free daily tokens that the live app shares.
 
 ## Safety suite findings
 

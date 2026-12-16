@@ -1,9 +1,11 @@
-# Real-LLM smoke eval: 20 dev questions plus the safety suite, on the real Olist data.
-# Runs nightly and on demand (Actions tab -> "Eval smoke" -> Run workflow).
+# Safety suite plus a real-LLM smoke eval of 20 dev questions, on the real Olist data.
+# Runs only on demand (Actions tab -> "Eval smoke" -> Run workflow). It is not scheduled:
+# 20 questions use about a quarter of the free Groq plan's daily tokens, which the live app
+# shares.
 #
-# Repository secrets needed (Settings -> Secrets and variables -> Actions):
-#   GROQ_API_KEY (and/or GEMINI_API_KEY)  - the LLM
-#   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (optional) - traces
+# Repository secrets (Settings -> Secrets and variables -> Actions), all optional:
+#   GROQ_API_KEY and/or GEMINI_API_KEY - the LLM; without one, only the safety suite runs
+#   LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY - traces
 name: Eval smoke
 
 on:
@@ -12,8 +14,6 @@ on:
       limit:
         description: "Number of dev questions"
         default: "20"
-  schedule:
-    - cron: "30 2 * * *" # 02:30 UTC daily
 
 permissions:
   contents: read
@@ -62,6 +62,7 @@ jobs:
       - name: Safety suite (hostile LLM, real database)
         run: python eval/run_eval.py --suite safety --mode adversarial
       - name: Smoke eval (dev split)
+        if: env.GROQ_API_KEY != '' || env.GEMINI_API_KEY != ''
         run: |
           python eval/run_eval.py --suite olist --split dev \
             --limit "${{ github.event.inputs.limit || '20' }}" --delay 2

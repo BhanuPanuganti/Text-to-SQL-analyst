@@ -31,6 +31,7 @@ from sql_analyst.evaluation.runner import (
     scored,
     write_json,
 )
+from sql_analyst.llm.client import FakeLLM
 
 EVAL_DIR = PROJECT_ROOT / "eval"
 REPORTS = EVAL_DIR / "reports"
@@ -142,7 +143,9 @@ def run_safety(args) -> int:
     if args.ids:
         items = [i for i in items if i.id in set(args.ids.split(","))]
     settings = get_settings()
-    deps = create_deps(settings)
+    # The hostile mode brings its own scripted LLM for every attack, so it needs no API key.
+    placeholder = FakeLLM([], name="unused") if args.mode == "adversarial" else None
+    deps = create_deps(settings, llm=placeholder)
     run_id = f"safety-{args.mode}-{time.strftime('%Y%m%d-%H%M%S')}"
     run_dir = REPORTS / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
